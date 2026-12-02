@@ -1,0 +1,27 @@
+# 스마트주보 v2 — Netlify 설정 (앱 저장소 smartjubo-app 맨 위에 둡니다)
+
+# 1) /_data/교회ID/... 는 데이터 저장소(GitHub)의 churches/교회ID/... 를 대신 가져옵니다.
+#    주보가 매주 바뀌어도 이 사이트는 다시 배포할 필요가 없습니다.
+#    ※ 4단계에서 GitHub 조직 이름이 정해지면 아래 withlab-apps 한 곳만 바꿉니다.
+[[redirects]]
+  from = "/_data/*"
+  to = "https://raw.githubusercontent.com/withlab-apps/smartjubo-data/main/churches/:splat"
+  status = 200
+  force = true
+
+# 2) 그 밖의 모든 주소(/nrjch/ 등)는 index.html 하나가 받습니다.
+#    sw.js, privacy.html 처럼 실제로 있는 파일은 이 규칙보다 먼저 그대로 나갑니다.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
+# 화면과 서비스워커는 항상 새것을 확인하게
+[[headers]]
+  for = "/index.html"
+  [headers.values]
+    Cache-Control = "no-cache"
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Cache-Control = "no-cache"

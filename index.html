@@ -1,0 +1,1287 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#1a3566">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="스마트주보">
+<title>스마트주보</title>
+<meta name="description" content="교회 주일예배순서와 교회소식을 스마트폰에서 바로 보는 스마트 주보입니다.">
+<!-- 카카오톡·메신저 링크 미리보기 (모든 교회 공통. 교회별 미리보기는 추후 별도 작업) -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="WITH LAB 스마트주보">
+<meta property="og:title" content="스마트주보">
+<meta property="og:description" content="주일예배순서와 교회소식을 스마트폰에서 바로 보는 주보">
+<meta property="og:image" content="https://jubo.withlab.org/og-image.png">
+<meta property="og:locale" content="ko_KR">
+<script>
+/* ── 시작 전 처리 (화면이 그려지기 전) ──
+   1) 주소에서 교회 ID를 읽음: jubo.withlab.org/nrjch → "nrjch"
+   2) /nrjch 처럼 끝에 / 가 없으면 /nrjch/ 로 맞춤 (홈 화면 설치 범위를 맞추기 위해)
+   3) 저장된 다크모드·글자크기·교회 색을 먼저 적용 (깜빡임 방지) */
+(function(){
+  var seg = location.pathname.split('/').filter(Boolean)[0] || '';
+  var id = /^[a-z0-9][a-z0-9-]{1,29}$/.test(seg) ? seg : '';
+  window.CHURCH_ID = id;
+  if (id && location.pathname === '/' + id) {
+    try { history.replaceState(null, '', '/' + id + '/' + location.search + location.hash); } catch(e) {}
+  }
+  try {
+    var h = document.documentElement;
+    var t = localStorage.getItem('jubo_theme');
+    if (t === 'dark' || (!t && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches)) h.classList.add('dark');
+    var f = localStorage.getItem('jubo_fs');
+    if (f === 'fs-lg' || f === 'fs-xl') h.classList.add(f);
+    if (id) {
+      var c = JSON.parse(localStorage.getItem('jubo_cfg_' + id) || 'null');
+      if (c && c.theme) {
+        var map = { primary:'--navy', primary2:'--navy2', accent:'--gold', accent2:'--gold2' };
+        for (var k in map) if (/^#[0-9a-fA-F]{3,8}$/.test(c.theme[k] || '')) h.style.setProperty(map[k], c.theme[k]);
+      }
+      if (c && c.name) window.CACHED_NAME = c.name;
+    }
+  } catch(e) {}
+})();
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400;600;700&family=Noto+Sans+KR:wght@300;400;500;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --navy: #1a3566;
+  --navy2: #243f7a;
+  --gold: #b8963e;
+  --gold2: #d4af5a;
+  --cream: #faf8f3;
+  --ww: #fffdf9;
+  --td: #1c1c1e;
+  --tm: #444;
+  --tg: #888;
+  --bdr: rgba(26,53,102,0.11);
+  --accent: var(--navy);   /* 글자 강조색 (다크모드에서 밝게 바뀜) */
+  --fs: 1;                 /* 글자 배율: 1 = 보통 */
+}
+
+/* ── 글자 크기 단계 (헤더·탭·하단바는 레이아웃 유지를 위해 고정) ── */
+html.fs-lg { --fs: 1.2; }
+html.fs-xl { --fs: 1.4; }
+.header, .tabs, .bottom, .viewing-banner, #loading, .rn, #toast { --fs: 1; }
+
+/* ── 다크모드 ── */
+html.dark {
+  color-scheme: dark;
+  --cream: #121620;
+  --ww: #1b2130;
+  --td: #eceef3;
+  --tm: #c7cad3;
+  --tg: #8e94a3;
+  --bdr: rgba(255,255,255,0.10);
+  --accent: #a9bff0;
+}
+html.dark .tab-btn.on, html.dark .w-card-v, html.dark .o-total .o-label,
+html.dark .b-v, html.dark .duty-table th, html.dark .duty-table .part-label,
+html.dark .cat-div, html.dark .archive-header h3, html.dark .archive-date,
+html.dark .bb.on { color: var(--accent); }
+html.dark .w-card-v.gold { color: var(--gold2); }
+html.dark .row.hi, html.dark .o-total { background: rgba(255,255,255,0.05); }
+html.dark .b-day, html.dark .duty-table th { background: rgba(255,255,255,0.08); }
+html.dark .tabs { box-shadow: 0 1px 8px rgba(0,0,0,0.45); }
+html.dark .bottom { box-shadow: 0 -3px 14px rgba(0,0,0,0.45); }
+html.dark .archive-item:hover { background: rgba(255,255,255,0.04); }
+* { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+html { scroll-behavior: smooth; }
+body {
+  font-family: 'Noto Sans KR', sans-serif;
+  background: var(--cream);
+  color: var(--td);
+  max-width: 480px;
+  margin: 0 auto;
+  font-size:calc(13px * var(--fs,1));
+  min-height: 100vh;
+}
+
+/* ── 상단 배너 이미지 (헤더 위) ── */
+.hero { background:var(--navy); padding-top:env(safe-area-inset-top, 0px); line-height:0; }
+.hero img { display:block; width:100%; height:auto; }
+
+/* ── HEADER ── */
+.header {
+  background: linear-gradient(155deg, var(--navy) 0%, var(--navy2) 100%);
+  padding: 24px 18px 18px;
+  position: relative;
+  overflow: hidden;
+}
+.header::before {
+  content: '';
+  position: absolute;
+  right: -8px; top: -10px;
+  font-size:calc(120px * var(--fs,1));
+  color: rgba(255,255,255,0.04);
+  pointer-events: none;
+}
+.hd-top { display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:10px; }
+.church-name { font-family:'Noto Serif KR',serif; font-size:calc(22px * var(--fs,1)); font-weight:700; color:#fff; letter-spacing:-0.3px; }
+.church-sub { font-size:calc(11px * var(--fs,1)); color:rgba(255,255,255,0.5); margin-top:2px; font-weight:300; }
+.year-badge {
+  background: rgba(255,255,255,0.14);
+  border-radius: 6px;
+  padding: 5px 10px;
+  font-size:calc(10px * var(--fs,1));
+  color: rgba(255,255,255,0.8);
+  font-weight:600;
+  letter-spacing:0.5px;
+  white-space:nowrap;
+}
+.hd-divider { height:1px; background:linear-gradient(90deg,var(--gold),transparent); margin:10px 0 8px; }
+.jubo-no { font-size:calc(11px * var(--fs,1)); color:var(--gold2); font-weight:600; letter-spacing:1px; margin-bottom:3px; }
+.jubo-date { font-size:calc(12px * var(--fs,1)); color:rgba(255,255,255,0.65); font-weight:300; }
+
+/* ── TAB NAV ── */
+.tabs {
+  background: var(--ww);
+  display: flex;
+  border-bottom: 0.5px solid var(--bdr);
+  position: sticky; top:0; z-index:50;
+  box-shadow: 0 1px 8px rgba(0,0,0,0.07);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.tabs::-webkit-scrollbar { display:none; }
+.tab-btn {
+  flex: 1;
+  min-width: 60px;
+  padding: 12px 4px;
+  font-size:calc(11.5px * var(--fs,1));
+  font-weight: 500;
+  color: var(--tg);
+  border: none;
+  background: none;
+  cursor: pointer;
+  border-bottom: 2.5px solid transparent;
+  font-family: 'Noto Sans KR', sans-serif;
+  transition: all .2s;
+  white-space: nowrap;
+}
+.tab-btn.on { color:var(--navy); border-bottom-color:var(--gold); font-weight:700; }
+
+/* ── SECTIONS ── */
+.sec { display:none; padding:14px; padding-bottom:4px; }
+
+/* ── 푸터 (모든 탭 아래 공통) ── */
+.footer { padding:22px 18px calc(84px + env(safe-area-inset-bottom, 0px)); text-align:center; color:var(--tg); font-size:calc(11px * var(--fs,1)); line-height:1.9; }
+.footer .f-name { font-family:'Noto Serif KR',serif; font-weight:700; color:var(--tm); font-size:calc(12.5px * var(--fs,1)); margin-bottom:2px; }
+.footer a { color:var(--tg); text-decoration:none; }
+.footer a:active { color:var(--navy); }
+html.dark .footer a:active { color:var(--accent); }
+.footer .f-links { margin-top:8px; }
+.footer .f-links a { padding:0 6px; }
+.footer .f-small { margin-top:8px; font-size:calc(10px * var(--fs,1)); opacity:0.75; }
+.sec.on { display:block; animation: fi .2s ease; }
+@keyframes fi { from{opacity:0;transform:translateY(5px)} to{opacity:1;transform:translateY(0)} }
+
+/* ── COMMON CARDS ── */
+.card { background:var(--ww); border-radius:12px; border:0.5px solid var(--bdr); overflow:hidden; margin-bottom:10px; }
+.card-head { background:var(--navy); padding:9px 14px; }
+.card-head.gold { background:linear-gradient(90deg,var(--gold),var(--gold2)); }
+.card-title { font-family:'Noto Serif KR',serif; font-size:calc(12.5px * var(--fs,1)); font-weight:600; color:#fff; letter-spacing:0.3px; }
+.card-title.dark { color:var(--navy); }
+
+/* ── ROWS ── */
+.row { display:flex; align-items:center; padding:9px 14px; border-bottom:0.5px solid var(--bdr); gap:10px; }
+.row:last-child { border-bottom:none; }
+.row.hi { background:rgba(26,53,102,0.04); }
+.rn { width:20px; height:20px; border-radius:50%; background:var(--navy); color:#fff; font-size:calc(9px * var(--fs,1)); font-weight:700; display:flex; align-items:center; justify-content:center; flex-shrink:0; }
+.rn.g { background:var(--gold); color:var(--navy); }
+.rl { flex:1; font-size:calc(12.5px * var(--fs,1)); color:var(--td); font-weight:500; }
+.rd { font-size:calc(11px * var(--fs,1)); color:var(--tg); text-align:right; max-width:68%; line-height:1.5; white-space:pre-line; word-break:keep-all; overflow-wrap:anywhere; }
+.rd a { color:var(--navy); text-decoration:underline; text-decoration-style:dotted; text-underline-offset:3px; }
+html.dark .rd a { color:var(--accent); }
+
+/* ── SERMON CARD ── */
+.sermon-bg {
+  background: linear-gradient(135deg, var(--navy) 0%, #0c1f4a 100%);
+  border-radius: 12px;
+  padding: 18px;
+  margin-bottom: 10px;
+  position: relative;
+  overflow: hidden;
+}
+.sermon-bg::after { content:''; position:absolute; right:10px; bottom:-12px; font-size:calc(72px * var(--fs,1)); color:rgba(255,255,255,0.04); }
+.s-badge { display:inline-block; background:var(--gold); color:var(--navy); font-size:calc(9px * var(--fs,1)); font-weight:700; padding:3px 9px; border-radius:20px; margin-bottom:8px; letter-spacing:0.5px; }
+.s-title { font-family:'Noto Serif KR',serif; font-size:calc(17px * var(--fs,1)); font-weight:700; color:#fff; line-height:1.4; margin-bottom:6px; }
+.s-ref { font-size:calc(12px * var(--fs,1)); color:var(--gold2); margin-bottom:10px; white-space:pre-line; }
+.s-pastor { font-size:calc(11px * var(--fs,1)); color:rgba(255,255,255,0.55); }
+
+/* ── WORSHIP GRID ── */
+.w-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin-bottom:10px; }
+.w-card { background:var(--ww); border-radius:10px; border:0.5px solid var(--bdr); padding:10px 12px; cursor:pointer; -webkit-tap-highlight-color:transparent; }
+.w-card:active { background:rgba(26,53,102,0.06); }
+html.dark .w-card:active { background:rgba(255,255,255,0.08); }
+.sec .card { scroll-margin-top:56px; }
+.w-card-t { font-size:calc(10px * var(--fs,1)); color:var(--tg); margin-bottom:3px; }
+.w-card-v { font-size:calc(13px * var(--fs,1)); font-weight:700; color:var(--navy); }
+.w-card-v.gold { color:var(--gold); }
+.w-card-s { font-size:calc(11px * var(--fs,1)); color:var(--tm); margin-top:2px; word-break:keep-all; }
+
+/* ── NOTICE ITEMS ── */
+.ni { padding:11px 14px; border-bottom:0.5px solid var(--bdr); }
+.ni:last-child { border-bottom:none; }
+.ntag { display:inline-block; font-size:calc(9.5px * var(--fs,1)); font-weight:700; padding:2px 7px; border-radius:4px; margin-bottom:4px; letter-spacing:0.2px; }
+.t-new { background:#e8f4fd; color:#1a6fb5; }
+.t-imp { background:#fef3e2; color:#b45309; }
+.t-reg { background:#f0f7ee; color:#2e6b1e; }
+.t-sp  { background:#f0eeff; color:#4a35b8; }
+.t-mis { background:#fce8e8; color:#a32d2d; }
+.t-etc { background:#f1efe8; color:#5f5e5a; }
+.n-title { font-size:calc(13px * var(--fs,1)); font-weight:700; color:var(--td); margin-bottom:3px; line-height:1.4; }
+.n-desc { font-size:calc(11.5px * var(--fs,1)); color:var(--tm); line-height:1.65; white-space:pre-line; }
+.n-date { font-size:calc(10.5px * var(--fs,1)); color:var(--tg); margin-top:4px; }
+
+/* ── OFFERING ── */
+.o-row { display:flex; justify-content:space-between; align-items:flex-start; padding:8px 14px; border-bottom:0.5px solid var(--bdr); }
+.o-row:last-child { border-bottom:none; }
+.o-label { font-size:calc(12.5px * var(--fs,1)); color:var(--tm); min-width:70px; }
+.o-value { font-size:calc(12px * var(--fs,1)); color:var(--td); text-align:right; flex:1; line-height:1.6; word-break:keep-all; }
+.o-total { background:rgba(26,53,102,0.04); }
+.o-total .o-label { font-weight:700; color:var(--navy); }
+.o-total .o-value { font-size:calc(13px * var(--fs,1)); font-weight:700; }
+
+/* ── BIBLE GRID ── */
+.bible-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; padding:12px 14px; }
+.b-day { background:rgba(26,53,102,0.06); border-radius:8px; padding:8px; text-align:center; }
+.b-d { font-size:calc(10px * var(--fs,1)); color:var(--tg); margin-bottom:3px; }
+.b-v { font-size:calc(11px * var(--fs,1)); font-weight:700; color:var(--navy); line-height:1.4; }
+a.b-day { display:block; text-decoration:none; color:inherit; }
+a.b-day:active { opacity:0.65; }
+.b-hint { font-size:calc(10px * var(--fs,1)); color:var(--tg); text-align:center; padding:0 14px 12px; }
+.s-ref a { color:inherit; text-decoration:underline; text-decoration-style:dotted; text-underline-offset:3px; }
+
+/* ── SCHEDULE ── */
+.sch-item { padding:9px 14px; border-bottom:0.5px solid var(--bdr); display:flex; gap:10px; align-items:flex-start; }
+.sch-item:last-child { border-bottom:none; }
+.sch-date { font-size:calc(11px * var(--fs,1)); font-weight:700; color:var(--gold); min-width:80px; flex-shrink:0; padding-top:1px; }
+.sch-desc { font-size:calc(12.5px * var(--fs,1)); color:var(--td); line-height:1.5; }
+
+/* ── DUTY TABLE ── */
+.duty-table { width:100%; border-collapse:collapse; font-size:calc(11.5px * var(--fs,1)); }
+.duty-table th { background:rgba(26,53,102,0.08); color:var(--navy); font-weight:700; padding:6px 10px; text-align:center; border-bottom:0.5px solid var(--bdr); }
+.duty-table td { padding:7px 10px; border-bottom:0.5px solid var(--bdr); color:var(--tm); text-align:center; }
+.duty-table tr:last-child td { border-bottom:none; }
+.duty-table .part-label { font-weight:700; color:var(--navy); }
+
+/* ── SHUTTLE ── */
+.shuttle-item { padding:9px 14px; border-bottom:0.5px solid var(--bdr); }
+.shuttle-item:last-child { border-bottom:none; }
+.s-part { font-size:calc(10.5px * var(--fs,1)); font-weight:700; color:#fff; background:var(--navy); display:inline-block; padding:2px 8px; border-radius:4px; margin-bottom:4px; }
+.s-route { font-size:calc(11.5px * var(--fs,1)); color:var(--tm); line-height:1.7; }
+
+/* ── INSTALL BANNER ── */
+/* 헤더 바로 아래 띠. 글자 배율 영향 없이 고정 */
+.install-bar {
+  --fs: 1;
+  background: linear-gradient(90deg, var(--gold), var(--gold2));
+  padding: 9px 10px 9px 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ib-text { flex:1; min-width:0; }
+.ib-t { font-size:12.5px; font-weight:700; color:var(--navy); line-height:1.3; }
+.ib-s { font-size:10.5px; color:rgba(26,53,102,0.7); margin-top:1px; line-height:1.3; }
+.ib-btn { flex-shrink:0; background:var(--navy); color:#fff; border:none; border-radius:7px; padding:7px 11px; font-size:11.5px; font-weight:700; cursor:pointer; font-family:'Noto Sans KR',sans-serif; white-space:nowrap; }
+.ib-close { flex-shrink:0; background:none; border:none; color:var(--navy); opacity:0.6; font-size:11px; padding:6px 4px; cursor:pointer; line-height:1; font-family:'Noto Sans KR',sans-serif; }
+.ib-close:active { opacity:1; }
+
+/* ── BOTTOM BAR ── */
+.bottom {
+  position: fixed; bottom:0; left:50%; transform:translateX(-50%);
+  width:100%; max-width:480px;
+  background: var(--ww);
+  border-top: 0.5px solid var(--bdr);
+  display:flex;
+  padding: 6px 0 calc(6px + env(safe-area-inset-bottom));
+  z-index:100;
+  box-shadow: 0 -3px 14px rgba(0,0,0,0.07);
+}
+.bb {
+  flex:1; display:flex; align-items:center; justify-content:center;
+  font-size:calc(12.5px * var(--fs,1)); color:var(--tg); font-weight:500;
+  cursor:pointer; background:none; border:none;
+  font-family:'Noto Sans KR',sans-serif; padding:10px 0;
+}
+.bb.on { color:var(--navy); font-weight:700; }
+
+/* ── FELLOWSHIP TAGS ── */
+.f-tag { display:inline-block; font-size:calc(9.5px * var(--fs,1)); font-weight:700; padding:2px 7px; border-radius:4px; margin-right:5px; }
+.f-brs { background:#fce8e8; color:#a32d2d; }
+.f-cong { background:#e8f4fd; color:#1a6fb5; }
+.f-bible { background:#f0f7ee; color:#2e6b1e; }
+
+/* ── LOADING ── */
+#loading { 
+  position:fixed; inset:0; background:var(--cream);
+  display:flex; align-items:center; justify-content:center; flex-direction:column;
+  gap:12px; z-index:999;
+}
+.loading-cross { font-family:'Noto Serif KR',serif; font-size:22px; font-weight:700; color:var(--navy); letter-spacing:2px; animation: pulse 1.5s ease-in-out infinite; }
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+.loading-text { font-size:calc(13px * var(--fs,1)); color:var(--tg); }
+
+/* ── CATEGORY DIVIDER ── */
+.cat-div { font-size:calc(11px * var(--fs,1)); font-weight:700; color:var(--navy); padding:10px 14px 4px; letter-spacing:0.5px; }
+
+/* ── 지난 주보 모달 ── */
+.archive-overlay {
+  position: fixed; inset: 0; background: rgba(0,0,0,0.55);
+  z-index: 200; display: none; align-items: flex-end; justify-content: center;
+}
+.archive-overlay.show { display: flex; animation: fadeIn2 .2s ease; }
+@keyframes fadeIn2 { from{opacity:0} to{opacity:1} }
+.archive-sheet {
+  background: var(--ww); width: 100%; max-width: 480px;
+  border-radius: 20px 20px 0 0;
+  max-height: 85vh; overflow-y: auto;
+  animation: slideUp .25s ease;
+}
+@keyframes slideUp { from{transform:translateY(100%)} to{transform:translateY(0)} }
+.archive-header {
+  padding: 16px 18px 12px;
+  border-bottom: 0.5px solid var(--bdr);
+  display: flex; align-items: center; justify-content: space-between;
+  position: sticky; top: 0; background: var(--ww); z-index: 10;
+}
+.archive-header h3 { font-size:calc(15px * var(--fs,1)); font-weight: 700; color: var(--navy); }
+.archive-close {
+  width: 28px; height: 28px; border-radius: 50%;
+  background: var(--bdr); border: none; cursor: pointer;
+  font-size:calc(16px * var(--fs,1)); color: var(--tg); display: flex; align-items: center; justify-content: center;
+}
+.archive-item {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 13px 18px; border-bottom: 0.5px solid var(--bdr);
+  cursor: pointer; transition: background .15s;
+}
+.archive-item:hover { background: var(--cream); }
+.archive-item:last-child { border-bottom: none; }
+.archive-item-left { flex: 1; }
+.archive-date { font-size:calc(13px * var(--fs,1)); font-weight: 700; color: var(--navy); }
+.archive-sermon { font-size:calc(11.5px * var(--fs,1)); color: var(--tg); margin-top: 3px; }
+.archive-arrow { font-size:calc(16px * var(--fs,1)); color: var(--tg); }
+.archive-badge {
+  font-size:calc(9px * var(--fs,1)); font-weight: 700; background: var(--gold);
+  color: var(--navy); padding: 2px 7px; border-radius: 10px; margin-left: 6px;
+}
+.archive-empty {
+  padding: 40px 20px; text-align: center;
+  font-size:calc(13px * var(--fs,1)); color: var(--tg); line-height: 2;
+}
+
+/* ── 지난주보 보기 버튼 (헤더 내) ── */
+.archive-btn {
+  display: flex; align-items: center; gap: 5px;
+  background: rgba(255,255,255,0.15); border: none;
+  border-radius: 7px; padding: 5px 10px;
+  font-size:calc(11px * var(--fs,1)); color: rgba(255,255,255,0.85);
+  cursor: pointer; font-family: 'Noto Sans KR', sans-serif;
+  font-weight: 500; white-space: nowrap;
+}
+.archive-btn:active { background: rgba(255,255,255,0.25); }
+
+/* ── 헤더 도구 버튼 줄 (지난주보 · 글자크기 · 다크모드 · 공유) ── */
+.hd-tools { display:flex; gap:6px; margin-top:12px; flex-wrap:wrap; }
+.hd-tool {
+  display:flex; align-items:center; gap:4px;
+  background: rgba(255,255,255,0.15); border:none;
+  border-radius:7px; padding:6px 10px;
+  font-size:calc(11px * var(--fs,1)); color:rgba(255,255,255,0.9);
+  cursor:pointer; font-family:'Noto Sans KR',sans-serif;
+  font-weight:500; white-space:nowrap;
+}
+.hd-tool:active { background: rgba(255,255,255,0.28); }
+.hd-tool.share { background:#FEE500; color:#191919; font-weight:700; }
+.hd-tool.share:active { background:#f5dc00; }
+
+/* ── 안내 토스트 (링크 복사 등) ── */
+#toast {
+  position:fixed; left:50%; bottom:calc(76px + env(safe-area-inset-bottom));
+  transform:translateX(-50%) translateY(10px);
+  background:rgba(20,24,34,0.93); color:#fff;
+  padding:10px 16px; border-radius:10px; font-size:calc(12px * var(--fs,1)); line-height:1.5;
+  opacity:0; pointer-events:none; transition:all .25s; z-index:300;
+  max-width:88%; text-align:center;
+}
+#toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
+
+/* ── 이전주보 보는 중 배너 ── */
+.viewing-banner {
+  display: none; background: var(--gold);
+  padding: 8px 14px; text-align: center;
+  font-size:calc(12px * var(--fs,1)); font-weight: 700; color: var(--navy);
+  position: sticky; top: 45px; z-index: 49;
+}
+.viewing-banner.show { display: block; }
+.viewing-banner button {
+  margin-left: 10px; background: var(--navy); color: #fff;
+  border: none; border-radius: 5px; padding: 3px 10px;
+  font-size:calc(11px * var(--fs,1)); font-weight: 700; cursor: pointer;
+  font-family: 'Noto Sans KR', sans-serif;
+}
+
+/* ══ v2 추가 ══ */
+/* 오후·주중 예배 카드 머리: 교회 색을 옅게 (오래된 폰은 첫 줄 색으로 표시) */
+.card-head.soft1 { background:rgba(26,53,102,0.65); background:color-mix(in srgb, var(--navy) 65%, transparent); }
+.card-head.soft2 { background:rgba(26,53,102,0.5);  background:color-mix(in srgb, var(--navy) 50%, transparent); }
+.card-head.soft3 { background:rgba(26,53,102,0.4);  background:color-mix(in srgb, var(--navy) 40%, transparent); }
+.f-sub { font-size:calc(10px * var(--fs,1)); color:var(--tg); margin-right:4px; }
+.f-etc { background:#f1efe8; color:#5f5e5a; }
+.hd-tool { text-decoration:none; }
+.empty-note { padding:11px 14px; color:var(--tg); font-size:calc(12px * var(--fs,1)); }
+
+/* 교회 선택 화면 (주소에 교회 ID가 없을 때) */
+#picker { display:none; min-height:100vh; padding:48px 18px calc(40px + env(safe-area-inset-bottom, 0px)); }
+.pk-title { font-family:'Noto Serif KR',serif; font-size:22px; font-weight:700; color:var(--accent); }
+.pk-sub { font-size:13px; color:var(--tg); margin:6px 0 22px; line-height:1.6; }
+.pk-item { display:block; background:var(--ww); border:0.5px solid var(--bdr); border-radius:12px; padding:14px 16px; margin-bottom:8px; text-decoration:none; color:var(--td); }
+.pk-item:active { background:rgba(26,53,102,0.06); }
+.pk-name { font-size:15px; font-weight:700; color:var(--accent); }
+.pk-den { font-size:11.5px; color:var(--tg); margin-top:2px; }
+</style>
+</head>
+<body>
+
+<div id="loading">
+  <div class="loading-cross" id="loading-name">스마트주보</div>
+  <div class="loading-text">주보를 불러오는 중...</div>
+</div>
+
+<!-- 교회 선택 화면: jubo.withlab.org 로만 들어왔을 때 -->
+<div id="picker">
+  <div class="pk-title">스마트주보</div>
+  <div class="pk-sub">우리 교회를 눌러 주보를 여세요.<br>한 번 연 교회 주소는 홈 화면에 추가해 두면 편합니다.</div>
+  <div id="picker-list"></div>
+</div>
+
+<div id="app" style="display:none">
+
+  <!-- HEADER -->
+  <div class="hero" id="hero" style="display:none"><img id="hero-img" alt="" width="960" height="259"></div>
+  <div class="header">
+    <div class="hd-top">
+      <div>
+        <div class="church-name" id="church-name"></div>
+        <div class="church-sub" id="church-sub"></div>
+      </div>
+    </div>
+    <div class="hd-divider"></div>
+    <div class="jubo-no" id="jubo-no"></div>
+    <div class="jubo-date" id="jubo-date"></div>
+
+    <!-- 도구 버튼: 지난주보 · 글자크기 · 다크모드 · 홈페이지 · 카톡공유 -->
+    <div class="hd-tools">
+      <button class="hd-tool" onclick="openArchive()">지난 주보</button>
+      <button class="hd-tool" id="fs-btn" onclick="cycleFontSize()" title="글자 크기 바꾸기">가 보통</button>
+      <button class="hd-tool" id="theme-btn" onclick="toggleTheme()" title="다크모드 켜기/끄기">다크</button>
+      <a class="hd-tool" id="home-btn" href="#" target="_blank" rel="noopener" style="display:none">홈페이지</a>
+      <button class="hd-tool share" onclick="shareJubo()" title="카카오톡 등으로 주보 공유">카톡 공유</button>
+    </div>
+  </div>
+
+  <!-- 안내 토스트 -->
+  <div id="toast"></div>
+
+  <!-- 이전 주보 보는 중 배너 -->
+  <div class="viewing-banner" id="viewing-banner">
+    지난 주보를 보는 중입니다
+    <button onclick="loadCurrentJubo()">최신 주보로 돌아가기</button>
+  </div>
+
+  <!-- 지난 주보 모달 -->
+  <div class="archive-overlay" id="archive-overlay" onclick="closeArchiveIfBg(event)">
+    <div class="archive-sheet">
+      <div class="archive-header">
+        <h3>지난 주보 목록</h3>
+        <button class="archive-close" onclick="closeArchive()">X</button>
+      </div>
+      <div id="archive-list"></div>
+    </div>
+  </div>
+
+  <!-- 홈 화면 추가 안내 (설치 전에만 보임 · 닫으면 7일간 숨김 · 카톡 안에서는 '브라우저로 열기') -->
+  <div class="install-bar" id="install-bar" style="display:none">
+    <div class="ib-text">
+      <div class="ib-t">홈 화면에 추가하기</div>
+      <div class="ib-s">앱처럼 바로 열 수 있어요</div>
+    </div>
+    <button class="ib-btn" onclick="showInstallGuide()">추가 방법</button>
+    <button class="ib-close" onclick="dismissInstallBar()" title="닫기" aria-label="닫기">닫기</button>
+  </div>
+
+  <!-- TABS -->
+  <div class="tabs">
+    <button class="tab-btn on" onclick="sw(this,'s1')">예배순서</button>
+    <button class="tab-btn" onclick="sw(this,'s2')">교회생활</button>
+    <button class="tab-btn" onclick="sw(this,'s3')">책임담당</button>
+    <button class="tab-btn" onclick="sw(this,'s4')">성도교제</button>
+    <button class="tab-btn" onclick="sw(this,'s5')">알림·예고</button>
+  </div>
+
+  <!-- S1: 예배순서 (예배 카드는 교회 설정의 services·weekday 목록대로 그려짐) -->
+  <div id="s1" class="sec on">
+    <div class="w-grid" id="worship-grid"></div>
+    <div class="sermon-bg" id="sermon-card">
+      <div class="s-badge" id="sermon-badge"></div>
+      <div class="s-title" id="sermon-title"></div>
+      <div class="s-ref" id="sermon-ref"></div>
+      <div class="s-pastor" id="sermon-pastor"></div>
+    </div>
+    <div id="service-cards"></div>
+  </div>
+
+  <!-- S2: 교회생활 -->
+  <div id="s2" class="sec">
+    <div id="church-life-content"></div>
+  </div>
+
+  <!-- S3: 책임담당 -->
+  <div id="s3" class="sec">
+    <div class="card" id="duty-card">
+      <div class="card-head"><div class="card-title">주일 책임 담당</div></div>
+      <div id="duty-content"></div>
+    </div>
+    <div id="lists-content"></div>
+    <div class="card" id="shuttle-card">
+      <div class="card-head"><div class="card-title">주일 셔틀버스 안내</div></div>
+      <div id="shuttle-content"></div>
+    </div>
+  </div>
+
+  <!-- S4: 성도의 교제 -->
+  <div id="s4" class="sec">
+    <div class="card" id="fellowship-card">
+      <div class="card-head"><div class="card-title">성도의 교제</div></div>
+      <div id="fellowship-content"></div>
+    </div>
+    <div class="card" id="offering-card">
+      <div class="card-head gold"><div class="card-title dark">특별헌금 명단</div></div>
+      <div id="offering-content"></div>
+    </div>
+  </div>
+
+  <!-- S5: 알림·예고 -->
+  <div id="s5" class="sec">
+    <div class="card" id="bible-card">
+      <div class="card-head"><div class="card-title">금주의 성경보기</div></div>
+      <div class="bible-grid" id="bible-grid"></div>
+      <div class="b-hint" id="bible-hint"></div>
+    </div>
+    <div class="card" id="schedule-card">
+      <div class="card-head"><div class="card-title">생활 예고</div></div>
+      <div id="schedule-content"></div>
+    </div>
+  </div>
+
+  <!-- FOOTER (모든 탭 공통, 교회 설정에서 채움) -->
+  <div class="footer" id="footer"></div>
+
+  <!-- BOTTOM BAR -->
+  <div class="bottom">
+    <button class="bb on" onclick="sw2(this,'s1')" id="b1">예배</button>
+    <button class="bb" onclick="sw2(this,'s2')" id="b2">교회생활</button>
+    <button class="bb" onclick="sw2(this,'s3')" id="b3">책임담당</button>
+    <button class="bb" onclick="sw2(this,'s4')" id="b4">성도교제</button>
+    <button class="bb" onclick="sw2(this,'s5')" id="b5">알림</button>
+  </div>
+
+</div><!-- #app -->
+
+<script>
+// ══════════════════════════════════════════════
+//  스마트주보 v2 — 한 화면으로 여러 교회
+//  주소의 교회 ID(예: /nrjch/)로 그 교회의 설정(config.json)과 주보(jubo.json)를
+//  /_data/교회ID/ 에서 읽어 그립니다. 교회 이름·색·예배 구성은 모두 설정 파일에서 옵니다.
+// ══════════════════════════════════════════════
+const ID = window.CHURCH_ID || '';
+const DATA = '/_data/' + ID + '/';
+let CFG = {};          // 교회 설정
+let currentJubo = null; // 지금 화면에 그린 주보 (공유 문구에 사용)
+
+// ── 공통 도구 ──
+function esc(v) {
+  return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+}
+function safeUrl(u) {
+  u = String(u || '').trim();
+  return /^(https?:|mailto:|tel:)/i.test(u) ? u : '';
+}
+function asset(name) {   // 설정의 파일 이름 → 교회 폴더 주소
+  name = String(name || '').trim();
+  if (!name) return '';
+  if (/^https:\/\//.test(name)) return name;
+  return /^[\w.-]+$/.test(name) ? DATA + name : '';
+}
+const arr = (v) => Array.isArray(v) ? v : [];
+async function fetchJson(url) {
+  const res = await fetch(url + (url.includes('?') ? '&' : '?') + 'v=' + Date.now());
+  if (!res.ok) { const e = new Error('불러오기 실패 (상태코드: ' + res.status + ')'); e.status = res.status; throw e; }
+  try { return await res.json(); }
+  catch (_) { const e = new Error('파일 형식 오류'); e.status = 404; throw e; } // 파일 대신 화면이 돌아온 경우 = 없는 파일
+}
+
+// ── 탭 전환 ──
+function sw(btn, id) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('on'));
+  document.querySelectorAll('.sec').forEach(s => s.classList.remove('on'));
+  btn.classList.add('on');
+  document.getElementById(id).classList.add('on');
+  ['s1','s2','s3','s4','s5'].forEach((s,i) => {
+    document.getElementById('b'+(i+1)).classList.toggle('on', s===id);
+  });
+}
+function sw2(btn, id) {
+  document.querySelectorAll('.bb').forEach(b => b.classList.remove('on'));
+  document.querySelectorAll('.sec').forEach(s => s.classList.remove('on'));
+  btn.classList.add('on');
+  document.getElementById(id).classList.add('on');
+  document.querySelectorAll('.tab-btn').forEach((b,i) => {
+    b.classList.toggle('on', ['s1','s2','s3','s4','s5'][i]===id);
+  });
+}
+
+// ══════════════════════════════════════════════
+//  성경 본문 연결 (대한성서공회)
+//  역본은 교회 설정의 bibleVersion (기본 GAE = 개역개정). 본문은 앱에 담지 않습니다.
+// ══════════════════════════════════════════════
+const BIBLE_BOOKS = {
+  창:'gen',창세기:'gen', 출:'exo',출애굽기:'exo', 레:'lev',레위기:'lev', 민:'num',민수기:'num', 신:'deu',신명기:'deu',
+  수:'jos',여호수아:'jos', 삿:'jdg',사사기:'jdg', 룻:'rut',룻기:'rut',
+  삼상:'1sa',사무엘상:'1sa', 삼하:'2sa',사무엘하:'2sa', 왕상:'1ki',열왕기상:'1ki', 왕하:'2ki',열왕기하:'2ki',
+  대상:'1ch',역대상:'1ch', 대하:'2ch',역대하:'2ch', 스:'ezr',에스라:'ezr', 느:'neh',느헤미야:'neh', 에:'est',에스더:'est',
+  욥:'job',욥기:'job', 시:'psa',시편:'psa', 잠:'pro',잠언:'pro', 전:'ecc',전도서:'ecc', 아:'sng',아가:'sng',
+  사:'isa',이사야:'isa', 렘:'jer',예레미야:'jer', 애:'lam',예레미야애가:'lam', 겔:'ezk',에스겔:'ezk', 단:'dan',다니엘:'dan',
+  호:'hos',호세아:'hos', 욜:'jol',요엘:'jol', 암:'amo',아모스:'amo', 옵:'oba',오바댜:'oba', 욘:'jon',요나:'jon',
+  미:'mic',미가:'mic', 나:'nam',나훔:'nam', 합:'hab',하박국:'hab', 습:'zep',스바냐:'zep', 학:'hag',학개:'hag',
+  슥:'zec',스가랴:'zec', 말:'mal',말라기:'mal',
+  마:'mat',마태복음:'mat', 막:'mrk',마가복음:'mrk', 눅:'luk',누가복음:'luk', 요:'jhn',요한복음:'jhn', 행:'act',사도행전:'act',
+  롬:'rom',로마서:'rom', 고전:'1co',고린도전서:'1co', 고후:'2co',고린도후서:'2co', 갈:'gal',갈라디아서:'gal',
+  엡:'eph',에베소서:'eph', 빌:'php',빌립보서:'php', 골:'col',골로새서:'col',
+  살전:'1th',데살로니가전서:'1th', 살후:'2th',데살로니가후서:'2th', 딤전:'1ti',디모데전서:'1ti', 딤후:'2ti',디모데후서:'2ti',
+  딛:'tit',디도서:'tit', 몬:'phm',빌레몬서:'phm', 히:'heb',히브리서:'heb', 약:'jas',야고보서:'jas',
+  벧전:'1pe',베드로전서:'1pe', 벧후:'2pe',베드로후서:'2pe',
+  요일:'1jn',요한일서:'1jn',요한1서:'1jn', 요이:'2jn',요한이서:'2jn',요한2서:'2jn', 요삼:'3jn',요한삼서:'3jn',요한3서:'3jn',
+  유:'jud',유다서:'jud', 계:'rev',요한계시록:'rev',
+};
+const BIBLE_VERSION_NAMES = { GAE:'개역개정', HAN:'개역한글', SAE:'새번역' };
+function bibleVersion() {
+  const v = String(CFG.bibleVersion || 'GAE').toUpperCase();
+  return /^[A-Z]{2,6}$/.test(v) ? v : 'GAE';
+}
+function bibleUrl(txt) {
+  if (!txt) return null;
+  const m = String(txt).match(/([가-힣]+)\s*(\d+)/);
+  if (!m) return null;
+  const book = m[1].replace(/[장편]$/, '');
+  let code = BIBLE_BOOKS[book];
+  if (!code) {
+    const keys = Object.keys(BIBLE_BOOKS).filter(k => k.length >= 2).sort((a, b) => b.length - a.length);
+    for (const k of keys) { if (book.startsWith(k)) { code = BIBLE_BOOKS[k]; break; } }
+  }
+  if (!code) return null;
+  const chap = parseInt(m[2], 10);
+  if (!chap) return null;
+  return 'https://www.bskorea.or.kr/bible/korbibReadpage.php?version=' + bibleVersion() + '&book=' + code + '&chap=' + chap;
+}
+
+// 글 속의 성경 구절 부분만 링크로 (입력은 이미 esc() 처리된 글)
+function linkScripture(txt) {
+  if (!txt) return '';
+  const t = String(txt);
+  const m = t.match(/[가-힣]+\s*\d+[장편](?:\s*\d+\s*[~\-–∼〜～﹣−]\s*\d+절|\s*\d+절)?/);
+  if (!m) return t;
+  const u = bibleUrl(m[0]);
+  if (!u) return t;
+  return t.replace(m[0], `<a href="${u}" target="_blank" rel="noopener">${m[0]}</a>`);
+}
+// 찬송가·성시교독: 공식 온라인 열람처가 없어 링크를 걸지 않습니다 (저작권·교독문 특성).
+function linkHymn(txt) { return txt || ''; }
+function linkResponsive(txt) { return txt || ''; }
+// 순서 이름으로 종류를 판단해 연결 (성경봉독만 링크)
+function linkByName(name, detail) {
+  const n = String(name || '');
+  if (/성경|봉독/.test(n)) return linkScripture(detail);
+  if (/교독/.test(n)) return linkResponsive(detail);
+  if (/찬송/.test(n) && !/찬양대/.test(n)) return linkHymn(detail);
+  return detail || '';
+}
+
+// 예배 칸을 누르면 해당 예배 순서 카드로 이동
+function goOrder(id) {
+  const el = document.getElementById(id);
+  if (!el || el.style.display === 'none') return;
+  el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+// 이름과 직함 사이('김용균 목사')가 줄바꿈으로 갈라지지 않게 묶음
+function nb(txt) {
+  if (!txt) return '';
+  return String(txt).replace(/ (담임목사|원로목사|안수집사|목사|권사|장로|집사|전도사|강도사|선교사|사모)/g, '\u00A0$1');
+}
+
+// ── 줄 만들기 (모든 값은 esc()를 거친 뒤 들어옴) ──
+function row(label, detail, highlight) {
+  return `<div class="row${highlight ? ' hi' : ''}"><div class="rl">${label}</div><div class="rd">${nb(detail)}</div></div>`;
+}
+function tagHtml(tag) {
+  const map = {
+    '예고':'t-imp','오늘':'t-new','안내':'t-reg','정기':'t-reg','화요일':'t-etc',
+    '특별':'t-sp','선교부':'t-mis','동산':'t-imp','청년1부':'t-sp','NEW':'t-new',
+    '중요':'t-imp','교회력':'t-etc'
+  };
+  return `<span class="ntag ${map[tag] || 't-etc'}">${esc(tag)}</span>`;
+}
+
+// ══════════════════════════════════════════════
+//  홈 화면에 추가 (PWA 설치) — v1과 동일
+// ══════════════════════════════════════════════
+let deferredInstall = null;
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredInstall = e; updateInstallBar(); });
+window.addEventListener('appinstalled', () => { deferredInstall = null; dismissInstallBar(); });
+
+function isStandalone() {
+  return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+}
+function isInAppBrowser() {
+  return /KAKAOTALK|NAVER\(inapp|Instagram|FBAN|FBAV|Line\/|DaumApps/i.test(navigator.userAgent);
+}
+function openInBrowser() {
+  const url = location.origin + location.pathname;
+  const ua = navigator.userAgent;
+  if (/KAKAOTALK/i.test(ua)) { location.href = 'kakaotalk://web/openExternal?url=' + encodeURIComponent(url); return; }
+  if (/android/i.test(ua)) {
+    location.href = 'intent://' + url.replace(/^https?:\/\//, '') + '#Intent;scheme=https;package=com.android.chrome;end';
+    return;
+  }
+  alert('오른쪽 위 메뉴(⋯ 또는 공유 버튼)에서\n"Safari로 열기"를 선택해 주세요.');
+}
+function installBarDismissed() {
+  try { return Date.now() - (Number(localStorage.getItem('jubo_install_dismissed')) || 0) < 7 * 24 * 60 * 60 * 1000; }
+  catch(e) { return false; }
+}
+function dismissInstallBar() {
+  try { localStorage.setItem('jubo_install_dismissed', String(Date.now())); } catch(e) {}
+  const bar = document.getElementById('install-bar');
+  if (bar) bar.style.display = 'none';
+}
+function updateInstallBar() {
+  const bar = document.getElementById('install-bar');
+  if (!bar) return;
+  if (isStandalone() || installBarDismissed()) { bar.style.display = 'none'; return; }
+  bar.style.display = '';
+  const t = bar.querySelector('.ib-t'), sub = bar.querySelector('.ib-s'), btn = bar.querySelector('.ib-btn');
+  if (isInAppBrowser()) {
+    t.textContent = '카카오톡 안에서 보고 계세요';
+    sub.textContent = '홈 화면에 추가하려면 크롬·사파리로 여세요';
+    btn.textContent = '브라우저로 열기';
+    return;
+  }
+  t.textContent = '홈 화면에 추가하기';
+  sub.textContent = deferredInstall ? '한 번만 누르면 설치됩니다' : '앱처럼 바로 열 수 있어요';
+  btn.textContent = deferredInstall ? '바로 설치' : '추가 방법';
+}
+async function showInstallGuide() {
+  if (isStandalone()) return;
+  if (isInAppBrowser()) { openInBrowser(); return; }
+  if (deferredInstall) {
+    try { deferredInstall.prompt(); await deferredInstall.userChoice; } catch(e) { console.error('설치창 오류:', e); }
+    deferredInstall = null;
+    updateInstallBar();
+    return;
+  }
+  const ua = navigator.userAgent;
+  let msg;
+  if (/iphone|ipad|ipod/i.test(ua)) {
+    msg = '① 화면 아래(또는 위) 공유 버튼 □↑ 을 누르세요\n② 목록을 아래로 내려 "홈 화면에 추가"를 누르세요\n③ 오른쪽 위 "추가"를 누르면 끝!\n\n※ Safari 또는 Chrome에서 열어 주세요.';
+  } else if (/android/i.test(ua)) {
+    msg = '① 오른쪽 위 메뉴(⋮)를 누르세요\n② "홈 화면에 추가" 또는 "앱 설치"를 누르세요\n③ "설치"를 누르면 끝!';
+  } else {
+    msg = '브라우저 주소창 오른쪽의 설치 아이콘(⊕ 또는 모니터 모양)을 누르거나,\n메뉴에서 "앱 설치" / "홈 화면에 추가"를 선택하세요.';
+  }
+  alert('홈 화면에 추가하는 방법\n\n' + msg);
+}
+
+// ══════════════════════════════════════════════
+//  교회 설정 적용 (이름·색·배너·푸터·설치 정보)
+// ══════════════════════════════════════════════
+function setMeta(selector, attr, value) {
+  let el = document.head.querySelector(selector);
+  if (!el) {
+    const m = selector.match(/^(\w+)\[(\w+)="([^"]+)"\]$/);
+    if (!m) return;
+    el = document.createElement(m[1]);
+    el.setAttribute(m[2], m[3]);
+    document.head.appendChild(el);
+  }
+  el.setAttribute(attr, value);
+}
+
+function applyConfig(c) {
+  CFG = c || {};
+  const name = String(CFG.name || '').trim();
+  const appName = name ? name + ' 스마트주보' : '스마트주보';
+  const h = document.documentElement;
+
+  // 색
+  const th = CFG.theme || {};
+  const map = { primary:'--navy', primary2:'--navy2', accent:'--gold', accent2:'--gold2' };
+  for (const k in map) if (/^#[0-9a-fA-F]{3,8}$/.test(th[k] || '')) h.style.setProperty(map[k], th[k]);
+  if (/^#[0-9a-fA-F]{3,8}$/.test(th.primary || '')) setMeta('meta[name="theme-color"]', 'content', th.primary);
+
+  // 제목·설치 정보 (교회마다 따로 설치되도록 교회 폴더의 manifest를 연결)
+  document.title = appName;
+  setMeta('meta[name="apple-mobile-web-app-title"]', 'content', String(CFG.shortName || appName));
+  setMeta('meta[name="description"]', 'content', appName + '. 주일예배순서, 교회생활 소식, 성도의 교제, 성경읽기표를 스마트폰에서 바로 확인하세요.');
+  setMeta('link[rel="manifest"]', 'href', DATA + 'manifest.json');
+  const icon = asset(CFG.icon192);
+  if (icon) setMeta('link[rel="apple-touch-icon"]', 'href', icon);
+
+  // 머리
+  const ban = asset(CFG.banner);
+  if (ban) {
+    const img = document.getElementById('hero-img');
+    img.src = ban;
+    img.alt = name ? name + ' 전경' : '';
+    document.getElementById('hero').style.display = '';
+  }
+  document.getElementById('church-name').textContent = appName;
+  document.getElementById('church-sub').textContent =
+    [CFG.denomination, CFG.since ? 'since ' + CFG.since : ''].filter(Boolean).join(' · ');
+  document.getElementById('loading-name').textContent = appName;
+  const home = safeUrl(CFG.homepage), hb = document.getElementById('home-btn');
+  if (home) { hb.href = home; hb.title = name + ' 홈페이지'; hb.style.display = ''; }
+
+  // 성경 안내 문구
+  const vn = BIBLE_VERSION_NAMES[bibleVersion()];
+  document.getElementById('bible-hint').textContent =
+    '요일을 누르면 ' + (vn ? vn + ' ' : '') + '본문(대한성서공회)으로 연결됩니다';
+
+  // 푸터
+  const a = (url, text) => url ? `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(text)}</a>` : esc(text);
+  let f = `<div class="f-name">${esc([CFG.denomination, name].filter(Boolean).join(' '))}</div>`;
+  if (CFG.address) f += `<div>${a(safeUrl(CFG.mapUrl), CFG.address + (CFG.postalCode ? ' (' + CFG.postalCode + ')' : ''))}</div>`;
+  const contact = [];
+  if (CFG.phone) contact.push(`<a href="tel:${esc(String(CFG.phone).replace(/[^\d+]/g, ''))}">전화 ${esc(CFG.phone)}</a>`);
+  if (CFG.email) contact.push(`<a href="mailto:${esc(CFG.email)}">${esc(CFG.email)}</a>`);
+  if (contact.length) f += `<div>${contact.join(' · ')}</div>`;
+  const links = [['homepage','홈페이지'], ['youtube','유튜브'], ['kakaoChannel','카카오채널'], ['instagram','인스타그램']]
+    .filter(([k]) => safeUrl(CFG[k])).map(([k, label]) => a(safeUrl(CFG[k]), label));
+  if (links.length) f += `<div class="f-links">${links.join('·')}</div>`;
+  f += `<div class="f-small"><a href="/privacy.html" target="_blank" rel="noopener">개인정보처리방침</a> · ${esc(appName)}</div>`;
+  document.getElementById('footer').innerHTML = f;
+}
+
+// ══════════════════════════════════════════════
+//  주보 그리기 (v2 데이터)
+// ══════════════════════════════════════════════
+// "1·2부" + "3부 예배" → "1·2·3부" (말씀이 같은 예배들을 배지에 묶어 표시)
+function joinServiceLabels(labels) {
+  const parts = labels.map(l => (String(l).match(/^([\d·,]+)부/) || [])[1]);
+  if (labels.length && parts.every(Boolean)) return parts.join('·') + '부';
+  return labels.join(', ');
+}
+
+function render(d) {
+  d = d || {};
+  currentJubo = d;
+  const safe = (fn) => { try { fn(); } catch (e) { console.error('섹션 렌더 오류:', e); } };
+  const el = (id) => document.getElementById(id);
+  const show = (id, on) => { const n = el(id); if (n) n.style.display = on ? '' : 'none'; };
+  const sec = CFG.sections || {};
+  const enabled = (k) => sec[k] !== false;
+  const m = d.meta || {};
+
+  // 예배 목록: 설정 순서대로, 설정에 없는 예배가 데이터에 있으면 뒤에 붙임
+  const svcCfg = arr(CFG.services).filter(c => c && c.key);
+  const svcData = {};
+  arr(d.services).forEach(s => { if (s && s.key) svcData[s.key] = s; });
+  const svcList = svcCfg.map(c => ({ c, s: svcData[c.key] }))
+    .concat(arr(d.services).filter(s => s && s.key && !svcCfg.some(c => c.key === s.key))
+      .map(s => ({ c: { key: s.key, label: s.title || s.key }, s })));
+  const mainItem = svcList.find(x => x.c.main && x.s) || svcList.find(x => x.s && x.s.sermonTitle);
+  const main = mainItem ? mainItem.s : null;
+
+  // ── 머리 ──
+  safe(() => {
+    el('jubo-no').textContent = ('주일예배순서 ' + (m.volume || '') + ' ' + (m.issue || '')).trim();
+    el('jubo-date').textContent = [m.date ? m.date + ' (주일)' : '', m.season || ''].filter(Boolean).join(' · ');
+  });
+
+  // ── 예배 칸 ──
+  safe(() => {
+    show('worship-grid', svcCfg.length > 0);
+    el('worship-grid').innerHTML = svcCfg.map(c => {
+      const s = svcData[c.key] || {};
+      return `<div class="w-card" onclick="goOrder('svc-${esc(c.key)}')"><div class="w-card-t">${esc(c.label)}</div>`
+        + `<div class="w-card-v${c.main ? ' gold' : ''}">${esc(c.time)}</div><div class="w-card-s">${nb(esc(s.conductor))}</div></div>`;
+    }).join('');
+  });
+
+  // ── 설교 카드 ──
+  safe(() => {
+    if (!main || !main.sermonTitle) { show('sermon-card', false); return; }
+    show('sermon-card', true);
+    const same = svcList.filter(x => x.s && x.s.sermonTitle && x.s.sermonTitle === main.sermonTitle).map(x => x.c.label);
+    el('sermon-badge').textContent = '이번 주 말씀' + (same.length ? ' (' + joinServiceLabels(same) + ')' : '');
+    el('sermon-title').textContent = String(main.sermonTitle).replace(/"/g, '');
+    const ref = esc(main.scripture), u = bibleUrl(main.scripture);
+    el('sermon-ref').innerHTML = u ? `<a href="${u}" target="_blank" rel="noopener">${ref}</a>` : ref;
+    let p = String(main.preacher || '').trim();
+    if (p === '담임목사' && CFG.pastor) p = CFG.pastor + ' 담임목사';
+    el('sermon-pastor').textContent = nb(p);
+  });
+
+  // ── 예배 순서 카드 + 주중 모임 카드 ──
+  safe(() => {
+    let html = '';
+    svcList.forEach(({ c, s }) => {
+      if (!s) return;
+      const order = arr(s.order).filter(o => o && o.name);
+      if (!order.length) return;
+      const head = [s.title || c.label, s.subtitle].filter(Boolean).join(' ')
+        + (s.time ? ' · ' + s.time : '') + (s.conductor ? ' · 인도: ' + s.conductor : '');
+      html += `<div class="card" id="svc-${esc(c.key)}"><div class="card-head${c.muted ? ' soft1' : ''}"><div class="card-title">${esc(head)}</div></div>`
+        + order.map(o => row(esc(o.name), linkByName(o.name, esc(o.detail)), !!o.highlight)).join('') + '</div>';
+    });
+
+    const wkCfg = arr(CFG.weekday).filter(c => c && c.key);
+    const wkData = arr(d.weekday).filter(w => w && w.key);
+    const wkList = wkCfg.map(c => ({ c, w: wkData.find(w => w.key === c.key) }))
+      .concat(wkData.filter(w => !wkCfg.some(c => c.key === w.key)).map(w => ({ c: { key: w.key, label: w.label || w.key }, w })));
+    let wi = 0;
+    wkList.forEach(({ c, w }) => {
+      if (!w) return;
+      const rows = [];
+      const when = [w.date, w.time].filter(Boolean).join(' ');
+      if (when) rows.push(row('일시', esc(when)));
+      if (w.conductor) rows.push(row('인도', esc(w.conductor)));
+      arr(w.rows).forEach(r => { if (r && r.label && r.value) rows.push(row(esc(r.label), linkByName(r.label, esc(r.value)))); });
+      if (!rows.length) return;
+      html += `<div class="card" id="wk-${esc(c.key)}"><div class="card-head ${wi++ === 0 ? 'soft2' : 'soft3'}"><div class="card-title">${esc(c.label)}</div></div>${rows.join('')}</div>`;
+    });
+    el('service-cards').innerHTML = html;
+  });
+
+  // ── S2: 교회생활 ──
+  safe(() => {
+    const list = arr(d.church_life).filter(Boolean);
+    if (!list.length) { el('church-life-content').innerHTML = '<div class="card"><div class="empty-note">이번 주 교회생활 소식이 없습니다.</div></div>'; return; }
+    el('church-life-content').innerHTML = list.map(cat => {
+      const items = arr(cat.items).filter(Boolean).map(it =>
+        `<div class="ni">${it.tag ? tagHtml(it.tag) : ''}<div class="n-title">${it.num ? esc(it.num) + '. ' : ''}${esc(it.title)}</div>`
+        + (it.desc ? `<div class="n-desc">${esc(it.desc)}</div>` : '') + '</div>').join('');
+      return `<div class="cat-div">¶ ${esc(cat.category)}</div><div class="card">${items}</div>`;
+    }).join('');
+  });
+
+  // ── S3: 주일 책임 담당 (역할 칸은 설정의 dutyRoles 순서) ──
+  safe(() => {
+    const du = d.duty || {};
+    const today = arr(du.today).filter(x => x && x.roles), next = arr(du.next).filter(x => x && x.roles);
+    if (!enabled('duty') || (!today.length && !next.length)) { show('duty-card', false); return; }
+    show('duty-card', true);
+    let roles = arr(CFG.dutyRoles).filter(Boolean);
+    if (!roles.length) roles = [...new Set(today.concat(next).flatMap(x => Object.keys(x.roles)))];
+    const block = (rows, label, dim) => rows.map((x, i) => {
+      const st = dim ? ' style="color:var(--tg)"' : '';
+      return '<tr>'
+        + (i === 0 ? `<td rowspan="${rows.length}" style="font-weight:700;color:${dim ? 'var(--tg)' : 'var(--accent)'};font-size:calc(11px * var(--fs,1));">${label}</td>` : '')
+        + `<td class="part-label"${st}>${esc(x.label)}</td>`
+        + roles.map(r => `<td${st}>${esc(x.roles[r])}</td>`).join('') + '</tr>';
+    }).join('');
+    el('duty-content').innerHTML = `<table class="duty-table"><tr><th></th><th>구분</th>${roles.map(r => `<th>${esc(r)}</th>`).join('')}</tr>`
+      + block(today, '오늘', false) + block(next, '다음주', true) + '</table>';
+  });
+
+  // ── 이름표 목록 (예배 안내·심방 등) ──
+  safe(() => {
+    el('lists-content').innerHTML = arr(d.lists).filter(l => l && arr(l.rows).length && enabled(l.key)).map(l =>
+      `<div class="card" style="margin-top:10px"><div class="card-head"><div class="card-title">${esc(l.title)}</div></div>`
+      + arr(l.rows).filter(Boolean).map(r => row(esc(r.label), esc(r.value))).join('') + '</div>').join('');
+  });
+
+  // ── 셔틀버스 ──
+  safe(() => {
+    const sh = d.shuttle || {};
+    const items = arr(sh.items).filter(x => x && x.route);
+    if (!enabled('shuttle') || !items.length) { show('shuttle-card', false); return; }
+    show('shuttle-card', true);
+    const foot = [sh.note ? '※' + sh.note : '', sh.contact ? '문의: ' + sh.contact : ''].filter(Boolean).join(' · ');
+    el('shuttle-content').innerHTML = items.map(x =>
+      `<div class="shuttle-item"><span class="s-part">${esc(x.label)}</span><div class="s-route">${esc(x.route)}</div></div>`).join('')
+      + (foot ? `<div class="shuttle-item" style="border:none"><div class="s-route" style="color:var(--tg);font-size:calc(11px * var(--fs,1));">${esc(foot)}</div></div>` : '');
+  });
+
+  // ── S4: 성도의 교제 ──
+  safe(() => {
+    if (!enabled('fellowship')) { show('fellowship-card', false); return; }
+    show('fellowship-card', true);
+    const tags = arr(CFG.fellowshipTags);
+    const colors = ['f-brs', 'f-cong', 'f-bible'];
+    const html = arr(d.fellowship).filter(f => f && f.content).map(f => {
+      const i = tags.indexOf(f.tag);
+      const cls = colors[i] || (/별세|소천/.test(f.tag) ? 'f-brs' : /축하|결혼|출산/.test(f.tag) ? 'f-cong' : /성경/.test(f.tag) ? 'f-bible' : 'f-etc');
+      return `<div class="ni"><span class="f-tag ${cls}">${esc(f.tag)}</span>${f.sub ? `<span class="f-sub">${esc(f.sub)}</span>` : ''}`
+        + `<div class="n-desc" style="margin-top:2px">${esc(f.content)}</div></div>`;
+    }).join('');
+    el('fellowship-content').innerHTML = html || '<div class="empty-note">이번 주 교제 소식이 없습니다.</div>';
+  });
+
+  // ── 헌금 명단 ──
+  safe(() => {
+    const of = d.offering || {};
+    const items = arr(of.items).filter(x => x && x.label && x.names);
+    if (!enabled('offering') || (!items.length && !of.note)) { show('offering-card', false); return; }
+    show('offering-card', true);
+    el('offering-content').innerHTML = items.map(x =>
+      `<div class="o-row"><div class="o-label">${esc(x.label)}</div><div class="o-value" style="font-size:calc(11px * var(--fs,1));line-height:1.7">${esc(x.names)}</div></div>`).join('')
+      + (of.note ? `<div class="o-row o-total"><div class="o-label">안내</div><div class="o-value">${esc(of.note)}</div></div>` : '');
+  });
+
+  // ── S5: 성경보기 ──
+  safe(() => {
+    const br = arr(d.bibleReading).filter(x => x && x.day);
+    if (!enabled('bibleReading') || !br.length) { show('bible-card', false); return; }
+    show('bible-card', true);
+    el('bible-grid').innerHTML = br.map(x => {
+      const inner = `<div class="b-d">${esc(x.day)}</div><div class="b-v">${esc(x.text)}</div>`;
+      const u = bibleUrl(x.text);
+      return u ? `<a class="b-day" href="${u}" target="_blank" rel="noopener">${inner}</a>` : `<div class="b-day">${inner}</div>`;
+    }).join('');
+  });
+
+  // ── 생활 예고 ──
+  safe(() => {
+    const sc = arr(d.schedule).filter(Boolean);
+    if (!enabled('schedule') || !sc.length) { show('schedule-card', false); return; }
+    show('schedule-card', true);
+    el('schedule-content').innerHTML = sc.map(s =>
+      `<div class="sch-item"><div class="sch-date">${esc(s.date)}</div><div class="sch-desc">${esc(s.desc)}</div></div>`).join('');
+  });
+}
+
+// ══════════════════════════════════════════════
+//  시작
+// ══════════════════════════════════════════════
+function showLoadError(title, detail, withList) {
+  document.getElementById('loading').innerHTML =
+    '<div style="text-align:center;padding:24px;color:#888;line-height:1.7">' + esc(title)
+    + (detail ? '<br><small>' + esc(detail) + '</small>' : '')
+    + '<br><br>' + (withList
+      ? '<a href="/" style="color:inherit">교회 목록 보기</a>'
+      : '<button onclick="location.reload()" style="padding:8px 16px;border:1px solid #ccc;border-radius:6px;background:#fff;cursor:pointer">다시 시도</button>')
+    + '</div>';
+}
+
+async function showPicker() {
+  document.getElementById('loading').style.display = 'none';
+  document.getElementById('picker').style.display = 'block';
+  const box = document.getElementById('picker-list');
+  try {
+    const list = arr(await fetchJson('/_data/index.json')).filter(c => c && /^[a-z0-9-]+$/.test(c.id || ''));
+    box.innerHTML = list.map(c =>
+      `<a class="pk-item" href="/${c.id}/"><div class="pk-name">${esc(c.name)}</div>${c.denomination ? `<div class="pk-den">${esc(c.denomination)}</div>` : ''}</a>`).join('')
+      || '<div class="pk-sub">등록된 교회가 없습니다.</div>';
+  } catch (e) {
+    box.innerHTML = '<div class="pk-sub">교회 목록을 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.</div>';
+  }
+}
+
+async function start() {
+  if (!ID) { showPicker(); return; }
+  if (window.CACHED_NAME) document.getElementById('loading-name').textContent = window.CACHED_NAME + ' 스마트주보';
+
+  // 1) 교회 설정
+  let cfg = null;
+  try {
+    cfg = await fetchJson(DATA + 'config.json');
+    try { localStorage.setItem('jubo_cfg_' + ID, JSON.stringify({ name: cfg.name, theme: cfg.theme })); } catch(e) {}
+  } catch (e) {
+    if (e.status === 404) { showLoadError('"' + ID + '" 교회를 찾을 수 없습니다.', '주소를 다시 확인해 주세요.', true); return; }
+    showLoadError('교회 정보를 불러올 수 없습니다.', '인터넷 연결을 확인해 주세요.'); return;
+  }
+  applyConfig(cfg);
+
+  // 2) 최신 주보
+  try {
+    const d = await fetchJson(DATA + 'jubo.json');
+    try { render(d); } catch (err) { console.error('render 오류:', err); }
+  } catch (e) {
+    showLoadError('주보를 불러올 수 없습니다.', e.status === 404 ? '아직 올라온 주보가 없습니다.' : '인터넷 연결을 확인해 주세요.');
+    return;
+  }
+  document.getElementById('loading').style.display = 'none';
+  document.getElementById('app').style.display = 'block';
+  updateInstallBar();
+  registerServiceWorker();
+}
+
+// ── 현재/지난 주보 ──
+let isViewingArchive = false;
+async function loadCurrentJubo() {
+  isViewingArchive = false;
+  document.getElementById('viewing-banner').classList.remove('show');
+  try {
+    render(await fetchJson(DATA + 'jubo.json'));
+    document.querySelectorAll('.tab-btn')[0].click();
+    window.scrollTo(0, 0);
+  } catch(e) { alert('주보를 불러올 수 없습니다.'); }
+}
+async function openArchive() {
+  document.getElementById('archive-overlay').classList.add('show');
+  await loadArchiveList();
+}
+function closeArchive() { document.getElementById('archive-overlay').classList.remove('show'); }
+function closeArchiveIfBg(e) { if (e.target === document.getElementById('archive-overlay')) closeArchive(); }
+
+async function loadArchiveList() {
+  const listEl = document.getElementById('archive-list');
+  listEl.innerHTML = '<div class="archive-empty">불러오는 중...</div>';
+  try {
+    const list = arr(await fetchJson(DATA + 'archive/index.json')).filter(x => x && /^[\w.-]+\.json$/.test(x.file || ''));
+    if (!list.length) throw new Error('비어있음');
+    listEl.innerHTML = list.map((item, i) => `
+      <div class="archive-item" data-file="${esc(item.file)}">
+        <div class="archive-item-left">
+          <div class="archive-date">${esc(item.date)}${i === 0 ? '<span class="archive-badge">최근</span>' : ''}</div>
+          <div class="archive-sermon">${esc(item.issue)} &nbsp;·&nbsp; ${esc(item.sermon)}</div>
+        </div>
+        <div class="archive-arrow">&#8250;</div>
+      </div>`).join('');
+    listEl.querySelectorAll('.archive-item').forEach(n => n.addEventListener('click', () => loadArchiveJubo(n.dataset.file)));
+  } catch(e) {
+    listEl.innerHTML = '<div class="archive-empty">아직 보관된 지난 주보가 없습니다.</div>';
+  }
+}
+async function loadArchiveJubo(file) {
+  closeArchive();
+  try {
+    render(await fetchJson(DATA + 'archive/' + file));
+    isViewingArchive = true;
+    document.getElementById('viewing-banner').classList.add('show');
+    document.querySelectorAll('.tab-btn')[0].click();
+    window.scrollTo(0, 0);
+  } catch(e) { alert('해당 주보를 불러올 수 없습니다.'); }
+}
+
+// ══════════════════════════════════════════════
+//  글자 크기 · 다크모드 — v1과 동일
+// ══════════════════════════════════════════════
+const FS_LEVELS = [
+  { cls: '',      label: '가 보통' },
+  { cls: 'fs-lg', label: '가 크게' },
+  { cls: 'fs-xl', label: '가 아주 크게' },
+];
+function currentFsIdx() {
+  const h = document.documentElement;
+  return h.classList.contains('fs-xl') ? 2 : h.classList.contains('fs-lg') ? 1 : 0;
+}
+function applyFontSize(idx) {
+  const h = document.documentElement;
+  h.classList.remove('fs-lg', 'fs-xl');
+  if (FS_LEVELS[idx].cls) h.classList.add(FS_LEVELS[idx].cls);
+  const b = document.getElementById('fs-btn');
+  if (b) b.textContent = FS_LEVELS[idx].label;
+  try { localStorage.setItem('jubo_fs', FS_LEVELS[idx].cls || 'fs-md'); } catch(e) {}
+}
+function cycleFontSize() { applyFontSize((currentFsIdx() + 1) % FS_LEVELS.length); }
+function applyTheme(dark) {
+  document.documentElement.classList.toggle('dark', dark);
+  const b = document.getElementById('theme-btn');
+  if (b) b.textContent = dark ? '밝게' : '다크';
+  try { localStorage.setItem('jubo_theme', dark ? 'dark' : 'light'); } catch(e) {}
+}
+function toggleTheme() { applyTheme(!document.documentElement.classList.contains('dark')); }
+function initPrefsUI() {
+  const b = document.getElementById('fs-btn');
+  if (b) b.textContent = FS_LEVELS[currentFsIdx()].label;
+  const t = document.getElementById('theme-btn');
+  if (t) t.textContent = document.documentElement.classList.contains('dark') ? '밝게' : '다크';
+}
+
+// ══════════════════════════════════════════════
+//  공유 (카카오톡 등) — 교회 이름과 주소는 설정에서
+// ══════════════════════════════════════════════
+const KAKAO_JS_KEY = '';
+
+function getShareInfo() {
+  const d = currentJubo || {};
+  const m = d.meta || {};
+  const svcs = arr(d.services).filter(Boolean);
+  const mainKey = (arr(CFG.services).find(c => c && c.main) || {}).key;
+  const main = svcs.find(s => s.key === mainKey) || svcs.find(s => s.sermonTitle) || {};
+  const url = location.origin + '/' + ID + '/';
+  const title = ((CFG.name || '') + ' 주보').trim() + (m.date ? ' · ' + m.date : '');
+  const sermon = String(main.sermonTitle || '').replace(/"/g, '');
+  const refMatch = String(main.scripture || '').match(/[가-힣]+\s*\d+[장편](?:\s*\d+\s*[~\-–∼〜～﹣−]\s*\d+절|\s*\d+절)?/);
+  let text = title;
+  if (sermon) text += '\n이번 주 말씀: ' + sermon;
+  if (refMatch) text += ' (' + refMatch[0] + ')';
+  return { title, text, url };
+}
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  if (!t) return;
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(showToast._tm);
+  showToast._tm = setTimeout(() => t.classList.remove('show'), 2400);
+}
+async function shareJubo() {
+  const s = getShareInfo();
+  if (KAKAO_JS_KEY && window.Kakao && window.Kakao.isInitialized && window.Kakao.isInitialized()) {
+    try {
+      window.Kakao.Share.sendDefault({ objectType: 'text', text: s.text, link: { mobileWebUrl: s.url, webUrl: s.url } });
+      return;
+    } catch(e) { console.error('카카오 공유 오류:', e); }
+  }
+  if (navigator.share) {
+    try { await navigator.share({ text: s.text, url: s.url }); return; }
+    catch(e) { if (e && e.name === 'AbortError') return; }
+  }
+  try {
+    await navigator.clipboard.writeText(s.url);
+    showToast('주보 링크가 복사되었습니다.\n카카오톡에 붙여넣어 보내세요.');
+  } catch(e) {
+    window.prompt('아래 링크를 복사해 카카오톡에 붙여넣으세요', s.url);
+  }
+}
+function initKakao() {
+  if (!KAKAO_JS_KEY) return;
+  const sc = document.createElement('script');
+  sc.src = 'https://t1.kakaocdn.net/kakao_js_sdk/2.7.4/kakao.min.js';
+  sc.onload = () => {
+    try { if (!window.Kakao.isInitialized()) window.Kakao.init(KAKAO_JS_KEY); }
+    catch(e) { console.error('카카오 초기화 오류:', e); }
+  };
+  document.head.appendChild(sc);
+}
+
+// ── 서비스워커: 교회 경로마다 따로 등록 (저장본도 교회별로 나뉨) ──
+function registerServiceWorker() {
+  if (!('serviceWorker' in navigator) || !ID) return;
+  const hadController = !!navigator.serviceWorker.controller;
+  let refreshing = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (hadController && !refreshing) { refreshing = true; location.reload(); }
+  });
+  navigator.serviceWorker.register('/sw.js', { scope: '/' + ID + '/' })
+    .then(reg => { try { reg.update(); } catch(e) {} })
+    .catch(() => {});
+}
+
+// 실행
+initPrefsUI();
+initKakao();
+start();
+</script>
+</body>
+</html>
