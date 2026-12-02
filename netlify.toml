@@ -9,6 +9,13 @@
   status = 200
   force = true
 
+# 1-1) /교회ID/manifest.json 은 그 교회 폴더의 manifest.json (홈 화면 설치·플레이스토어 패키징용)
+[[redirects]]
+  from = "/:church/manifest.json"
+  to = "https://raw.githubusercontent.com/withlab-apps/smartjubo-data/main/churches/:church/manifest.json"
+  status = 200
+  force = true
+
 # 2) 그 밖의 모든 주소(/nrjch/ 등)는 index.html 하나가 받습니다.
 #    sw.js, privacy.html 처럼 실제로 있는 파일은 이 규칙보다 먼저 그대로 나갑니다.
 [[redirects]]
