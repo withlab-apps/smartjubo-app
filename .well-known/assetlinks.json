@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "org.withlab.nrjjubo",
+        "sha256_cert_fingerprints": ["75:0C:BC:8F:26:79:6B:1A:B5:D3:BC:8B:C2:84:8F:A6:3A:A8:D4:01:81:A4:F3:42:37:69:35:08:D1:AE:72:CB"]
+      }
+    }]
