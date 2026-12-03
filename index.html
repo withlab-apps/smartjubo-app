@@ -877,7 +877,7 @@ function applyConfig(c) {
   const links = [['homepage','홈페이지'], ['youtube','유튜브'], ['kakaoChannel','카카오채널'], ['instagram','인스타그램']]
     .filter(([k]) => safeUrl(CFG[k])).map(([k, label]) => a(safeUrl(CFG[k]), label));
   if (links.length) f += `<div class="f-links">${links.join('·')}</div>`;
-  f += `<div class="f-small"><a href="/privacy.html" target="_blank" rel="noopener">개인정보처리방침</a> · ${esc(appName)}</div>`;
+  f += `<div class="f-small"><a href="/privacy.html?church=${esc(ID)}" target="_blank" rel="noopener">개인정보처리방침</a> · ${esc(appName)}</div>`;
   f += `<div class="f-small">개발문의 <a href="https://withlab.org/" target="_blank" rel="noopener">WITH LAB (withlab.org)</a></div>`;
   document.getElementById('footer').innerHTML = f;
 }
