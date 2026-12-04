@@ -439,6 +439,14 @@ a.b-day:active { opacity:0.65; }
 .f-etc { background:#f1efe8; color:#5f5e5a; }
 .hd-tool { text-decoration:none; }
 .empty-note { padding:11px 14px; color:var(--tg); font-size:calc(12px * var(--fs,1)); }
+/* 기타 표 (연간 임명표 등): 열이 많으면 가로로 밀어서 봄 */
+.x-wrap { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+.x-table { border-collapse:collapse; min-width:100%; font-size:calc(11px * var(--fs,1)); }
+.x-table th { background:rgba(26,53,102,0.08); color:var(--navy); font-weight:700; padding:6px 10px; text-align:left; border-bottom:0.5px solid var(--bdr); white-space:nowrap; }
+.x-table td { padding:6px 10px; border-bottom:0.5px solid var(--bdr); color:var(--tm); vertical-align:top; line-height:1.5; word-break:keep-all; }
+.x-table td:first-child { color:var(--td); font-weight:500; white-space:nowrap; }
+.x-text { padding:10px 14px; font-size:calc(12px * var(--fs,1)); color:var(--tm); line-height:1.7; border-bottom:0.5px solid var(--bdr); white-space:pre-line; }
+.x-note { padding:8px 14px; font-size:calc(10.5px * var(--fs,1)); color:var(--tg); }
 
 /* 교회 선택 화면 (주소에 교회 ID가 없을 때) */
 #picker { display:none; min-height:100vh; padding:48px 18px calc(40px + env(safe-area-inset-bottom, 0px)); }
@@ -543,6 +551,7 @@ a.b-day:active { opacity:0.65; }
   <!-- S2: 교회생활 -->
   <div id="s2" class="sec">
     <div id="church-life-content"></div>
+    <div id="extras-content"></div>
   </div>
 
   <!-- S3: 책임담당 -->
@@ -982,6 +991,25 @@ function render(d) {
         `<div class="ni">${it.tag ? tagHtml(it.tag) : ''}<div class="n-title">${it.num ? esc(it.num) + '. ' : ''}${esc(it.title)}</div>`
         + (it.desc ? `<div class="n-desc">${esc(it.desc)}</div>` : '') + '</div>').join('');
       return `<div class="cat-div">¶ ${esc(cat.category)}</div><div class="card">${items}</div>`;
+    }).join('');
+  });
+
+  // ── 기타 표·안내 (정해진 항목에 안 맞는 것: 연간 임명표 등) ──
+  safe(() => {
+    const list = arr(d.extras).filter(x => x && arr(x.rows).length);
+    if (!enabled('extras') || !list.length) { el('extras-content').innerHTML = ''; return; }
+    el('extras-content').innerHTML = list.map(x => {
+      const cols = arr(x.columns).map(c => esc(c));
+      const rows = arr(x.rows).filter(Array.isArray);
+      let body;
+      if (cols.length) {
+        body = '<div class="x-wrap"><table class="x-table"><tr>' + cols.map(c => `<th>${c}</th>`).join('') + '</tr>'
+          + rows.map(r => '<tr>' + cols.map((_, i) => `<td>${esc(r[i])}</td>`).join('') + '</tr>').join('') + '</table></div>';
+      } else {
+        body = rows.map(r => `<div class="x-text">${esc(r.join(' '))}</div>`).join('');
+      }
+      return `<div class="card"><div class="card-head"><div class="card-title">${esc(x.title || '안내')}</div></div>${body}`
+        + (x.note ? `<div class="x-note">${esc(x.note)}</div>` : '') + '</div>';
     }).join('');
   });
 
