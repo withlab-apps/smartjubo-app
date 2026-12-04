@@ -503,7 +503,7 @@ html.dark .sr-date { color:#a9bff0; } html.dark .sr-hit b { color:#a9bff0; }
 
     <!-- 도구 버튼: 지난주보 · 글자크기 · 다크모드 · 홈페이지 · 카톡공유 -->
     <div class="hd-tools">
-      <button class="hd-tool" onclick="openArchive()">지난 주보</button>
+      <button class="hd-tool" onclick="openArchive()" title="지난 주보 보기 · 이름이나 내용으로 검색">🔍 검색·지난 주보</button>
       <button class="hd-tool" id="fs-btn" onclick="cycleFontSize()" title="글자 크기 바꾸기">가 보통</button>
       <button class="hd-tool" id="theme-btn" onclick="toggleTheme()" title="다크모드 켜기/끄기">다크</button>
       <a class="hd-tool" id="home-btn" href="#" target="_blank" rel="noopener" style="display:none">홈페이지</a>
@@ -524,7 +524,7 @@ html.dark .sr-date { color:#a9bff0; } html.dark .sr-hit b { color:#a9bff0; }
   <div class="archive-overlay" id="archive-overlay" onclick="closeArchiveIfBg(event)">
     <div class="archive-sheet">
       <div class="archive-header">
-        <h3>지난 주보 목록</h3>
+        <h3>지난 주보 · 검색</h3>
         <button class="archive-close" onclick="closeArchive()">X</button>
       </div>
       <div class="archive-search"><input id="archive-q" type="search" placeholder="이름, 설교 제목, 광고 내용으로 지난 주보 찾기" autocomplete="off" oninput="onArchiveSearch()"></div>
