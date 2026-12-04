@@ -354,6 +354,20 @@ a.b-day:active { opacity:0.65; }
   position: sticky; top: 0; background: var(--ww); z-index: 10;
 }
 .archive-header h3 { font-size:calc(15px * var(--fs,1)); font-weight: 700; color: var(--navy); }
+/* 지난 주보 검색 */
+.archive-search { padding:10px 18px; border-bottom:0.5px solid var(--bdr); }
+.archive-search input { width:100%; padding:9px 12px; border:1px solid var(--bdr); border-radius:8px; background:var(--cream); color:var(--td); font-size:calc(13px * var(--fs,1)); font-family:'Noto Sans KR',sans-serif; outline:none; }
+.archive-search input:focus { border-color:var(--navy); }
+.sr-hint { padding:14px 18px; color:var(--tg); font-size:calc(12px * var(--fs,1)); text-align:center; }
+.sr-item { padding:12px 18px; border-bottom:0.5px solid var(--bdr); cursor:pointer; }
+.sr-item:active { background:rgba(26,53,102,0.06); }
+.sr-date { font-size:calc(13px * var(--fs,1)); font-weight:700; color:var(--navy); }
+.sr-date small { font-weight:400; color:var(--tg); margin-left:6px; }
+.sr-hit { font-size:calc(11.5px * var(--fs,1)); color:var(--tm); margin-top:4px; line-height:1.5; }
+.sr-hit b { color:var(--navy); font-weight:700; margin-right:4px; }
+.sr-hit mark { background:rgba(184,150,62,0.35); color:inherit; padding:0 1px; border-radius:2px; }
+html.dark .archive-search input { background:#1f2535; }
+html.dark .sr-date { color:#a9bff0; } html.dark .sr-hit b { color:#a9bff0; }
 .archive-close {
   width: 28px; height: 28px; border-radius: 50%;
   background: var(--bdr); border: none; cursor: pointer;
@@ -513,6 +527,7 @@ a.b-day:active { opacity:0.65; }
         <h3>지난 주보 목록</h3>
         <button class="archive-close" onclick="closeArchive()">X</button>
       </div>
+      <div class="archive-search"><input id="archive-q" type="search" placeholder="이름, 설교 제목, 광고 내용으로 지난 주보 찾기" autocomplete="off" oninput="onArchiveSearch()"></div>
       <div id="archive-list"></div>
     </div>
   </div>
@@ -1168,10 +1183,55 @@ async function loadCurrentJubo() {
 }
 async function openArchive() {
   document.getElementById('archive-overlay').classList.add('show');
+  const qEl = document.getElementById('archive-q'); if (qEl) qEl.value = '';
   await loadArchiveList();
 }
 function closeArchive() { document.getElementById('archive-overlay').classList.remove('show'); }
 function closeArchiveIfBg(e) { if (e.target === document.getElementById('archive-overlay')) closeArchive(); }
+
+// ── 지난 주보 검색: archive/search.json 하나만 받아서 폰에서 찾음 ──
+let searchIndex = null, searchTimer = null;
+async function getSearchIndex() {
+  if (searchIndex) return searchIndex;
+  searchIndex = arr(await fetchJson(DATA + 'archive/search.json')).filter(e => e && /^[\w.-]+\.json$/.test(e.file || ''));
+  return searchIndex;
+}
+function onArchiveSearch() {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(runArchiveSearch, 250);
+}
+async function runArchiveSearch() {
+  const q = String(document.getElementById('archive-q').value || '').trim();
+  const listEl = document.getElementById('archive-list');
+  if (!q) { loadArchiveList(); return; }
+  if (q.length < 2) { listEl.innerHTML = '<div class="sr-hint">두 글자 이상 입력하세요</div>'; return; }
+  let index;
+  try { index = await getSearchIndex(); } catch (e) { listEl.innerHTML = '<div class="sr-hint">검색 자료를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.</div>'; return; }
+  const ql = q.toLowerCase(), qn = ql.replace(/\s+/g, '');
+  const results = [];
+  index.forEach(e => {
+    const hits = [];
+    arr(e.items).forEach(it => {
+      if (!Array.isArray(it) || hits.length >= 3) return;
+      const text = String(it[1] || ''), tl = text.toLowerCase();
+      let i = tl.indexOf(ql), len = q.length;
+      if (i < 0 && qn && tl.replace(/\s+/g, '').indexOf(qn) >= 0) { i = -1; len = 0; }   // 띄어쓰기만 다른 경우
+      else if (i < 0) return;
+      let snip;
+      if (i >= 0) {
+        const a = Math.max(0, i - 18), b = Math.min(text.length, i + len + 42);
+        snip = (a > 0 ? '…' : '') + esc(text.slice(a, i)) + '<mark>' + esc(text.slice(i, i + len)) + '</mark>' + esc(text.slice(i + len, b)) + (b < text.length ? '…' : '');
+      } else snip = esc(text.slice(0, 60)) + (text.length > 60 ? '…' : '');
+      hits.push(`<div class="sr-hit"><b>${esc(it[0])}</b>${snip}</div>`);
+    });
+    if (hits.length) results.push({ e, hits });
+  });
+  if (!results.length) { listEl.innerHTML = `<div class="sr-hint">"${esc(q)}"이(가) 들어간 주보가 없습니다</div>`; return; }
+  listEl.innerHTML = `<div class="sr-hint">${results.length}개 주보에서 찾음</div>` + results.map(({ e, hits }) =>
+    `<div class="sr-item" data-file="${esc(e.file)}"><div class="sr-date">${esc(e.date)}${e.season ? `<small>${esc(e.season)}</small>` : ''}</div>`
+    + (e.sermon ? `<div class="sr-hit"><b>말씀</b>${esc(e.sermon)}</div>` : '') + hits.join('') + '</div>').join('');
+  listEl.querySelectorAll('.sr-item').forEach(n => n.addEventListener('click', () => loadArchiveJubo(n.dataset.file)));
+}
 
 async function loadArchiveList() {
   const listEl = document.getElementById('archive-list');
