@@ -728,8 +728,44 @@ function linkScripture(txt) {
   if (!u) return t;
   return t.replace(m[0], `<a href="${u}" target="_blank" rel="noopener">${m[0]}</a>`);
 }
-// 찬송가·성시교독: 공식 온라인 열람처가 없어 링크를 걸지 않습니다 (저작권·교독문 특성).
-function linkHymn(txt) { return txt || ''; }
+// 찬송가·성시교독·사도신경·찬양대 곡목: 본문은 싣지 않고 구글 검색으로만 연결합니다 (저작권).
+// 입력은 이미 esc() 처리된 글이라, 검색어를 만들 때만 원래 글자로 되돌립니다.
+function unesc(s) {
+  return String(s).replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+}
+function searchLink(shown, query) {
+  return `<a href="https://www.google.com/search?q=${encodeURIComponent(query)}" target="_blank" rel="noopener">${shown}</a>`;
+}
+// 찬송: "104장(구 104장)", "314장(구 511장) 25장(구 25장)" → 새 찬송가 번호마다 "새찬송가 N장" 검색 (괄호 속 구 번호는 그대로)
+function linkHymn(txt) {
+  const t = String(txt || '');
+  return t.replace(/(구\s*)?(\d{1,3})\s*장/g, (all, old, n) => old ? all : searchLink(all, '새찬송가 ' + n + '장'));
+}
+// 사도신경: "사도신경 / 다같이" → 교회 설정의 판본으로 검색 (기본 새번역)
+function linkCreed(txt) {
+  const t = String(txt || '');
+  const q = String(CFG.creedSearch || '새번역 사도신경');
+  if (/사도신경/.test(t)) return t.replace('사도신경', searchLink('사도신경', q));
+  return t;
+}
+// 찬양대 곡목: 줄·'/'로 나눈 칸마다 찬양대 이름·번호를 뺀 나머지를 곡목으로 보고 검색
+// 지금처럼 "1.믿음찬양대"만 있으면 링크 없음. 「곡명」·"곡명" 따옴표가 있으면 그 안을 곡목으로.
+function linkChoir(txt) {
+  const t = String(txt || '');
+  return t.split(/(\n|\s\/\s)/).map(seg => {
+    if (seg === '\n' || /^\s\/\s$/.test(seg)) return seg;
+    let title = '';
+    const qm = seg.match(/[「『“]([^」』”]+)[」』”]|&quot;(.+?)&quot;|&#39;(.+?)&#39;/);
+    if (qm) title = (qm[1] || qm[2] || qm[3] || '').trim();
+    else {
+      title = seg.replace(/^\s*(?:\d+|[ⅠⅡⅢⅣⅤⅥ])\s*[.)]\s*/, '')
+        .replace(/\(?[^\s()]*찬양대\)?/g, '').replace(/[:·,\-–]+/g, ' ').trim();
+      if (/^(다같이|오르간|피아노|반주|지휘|찬양팀)?$/.test(title)) title = '';
+    }
+    if (title.length < 2 || seg.indexOf(title) < 0) return seg;
+    return seg.replace(title, searchLink(title, unesc(title) + ' 찬양'));
+  }).join('');
+}
 // 성시교독: 본문은 싣지 않고, "새찬송가 교독문 N번" 검색으로만 연결 (휴대폰이 '116번'만 따로 검색하지 않도록)
 function linkResponsive(txt) {
   const t = String(txt || '');
@@ -744,7 +780,9 @@ function linkByName(name, detail) {
   const n = String(name || '');
   if (/성경|봉독/.test(n)) return linkScripture(detail);
   if (/교독/.test(n)) return linkResponsive(detail);
-  if (/찬송/.test(n) && !/찬양대/.test(n)) return linkHymn(detail);
+  if (/찬양대/.test(n)) return linkChoir(detail);
+  if (/찬송/.test(n)) return linkHymn(detail);
+  if (/신앙고백|사도신경/.test(n) || /^사도신경/.test(String(detail || ''))) return linkCreed(detail);
   return detail || '';
 }
 
