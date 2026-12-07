@@ -319,6 +319,8 @@ a.b-day:active { opacity:0.65; }
 .f-brs { background:#fce8e8; color:#a32d2d; }
 .f-cong { background:#e8f4fd; color:#1a6fb5; }
 .f-bible { background:#f0f7ee; color:#2e6b1e; }
+.f-move { background:#f3eefb; color:#5b3f99; }
+.f-care { background:#fdf1e4; color:#a85a12; }
 
 /* ── LOADING ── */
 #loading { 
@@ -1117,11 +1119,13 @@ function render(d) {
     if (!enabled('fellowship')) { show('fellowship-card', false); return; }
     show('fellowship-card', true);
     const tags = arr(CFG.fellowshipTags);
-    const colors = ['f-brs', 'f-cong', 'f-bible'];
     const html = arr(d.fellowship).filter(f => f && f.content).map(f => {
-      const i = tags.indexOf(f.tag);
-      const cls = colors[i] || (/별세|소천/.test(f.tag) ? 'f-brs' : /축하|결혼|출산/.test(f.tag) ? 'f-cong' : /성경/.test(f.tag) ? 'f-bible' : 'f-etc');
-      return `<div class="ni"><span class="f-tag ${cls}">${esc(f.tag)}</span>${f.sub ? `<span class="f-sub">${esc(f.sub)}</span>` : ''}`
+      let tag = String(f.tag || '').trim(), sub = String(f.sub || '').trim();
+      // 머리말(예: 이사)이 sub 로만 들어오고 tag 가 엉뚱하게 잡힌 경우 → 머리말을 tag 로
+      if (sub && sub !== tag && tags.indexOf(sub) >= 0) { tag = sub; sub = ''; }
+      if (sub === tag) sub = '';
+      const cls = /별세|소천/.test(tag) ? 'f-brs' : /입원|수술|투병|병상/.test(tag) ? 'f-care' : /축하|결혼|출산|출생|공연|졸업|입학|임관|개업|취임|수상/.test(tag) ? 'f-cong' : /성경/.test(tag) ? 'f-bible' : /이사|이전|이민|유학|입대|군|전역|파송|출국|귀국/.test(tag) ? 'f-move' : 'f-etc';
+      return `<div class="ni"><span class="f-tag ${cls}">${esc(tag)}</span>${sub ? `<span class="f-sub">${esc(sub)}</span>` : ''}`
         + `<div class="n-desc" style="margin-top:2px">${esc(f.content)}</div></div>`;
     }).join('');
     el('fellowship-content').innerHTML = html || '<div class="empty-note">이번 주 교제 소식이 없습니다.</div>';
