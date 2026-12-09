@@ -249,6 +249,36 @@ html.dark .w-card:active { background:rgba(255,255,255,0.08); }
 .o-total .o-label { font-weight:700; color:var(--navy); }
 .o-total .o-value { font-size:calc(13px * var(--fs,1)); font-weight:700; }
 
+/* ── 온라인 헌금 안내 (교회 설정 giving) ── */
+.g-acc { padding:12px 14px; border-bottom:0.5px solid var(--bdr); }
+.g-acc:last-child { border-bottom:none; }
+.g-acc-label { font-size:calc(12.5px * var(--fs,1)); font-weight:700; color:var(--td); line-height:1.5; word-break:keep-all; }
+.g-acc-line { display:flex; align-items:center; gap:10px; margin-top:6px; }
+.g-acc-num { flex:1; min-width:0; }
+.g-bank { font-size:calc(11px * var(--fs,1)); color:var(--tg); }
+.g-num { font-size:calc(17px * var(--fs,1)); font-weight:700; color:var(--accent); letter-spacing:0.5px; user-select:all; -webkit-user-select:all; word-break:break-all; }
+.g-holder { font-size:calc(11px * var(--fs,1)); color:var(--tg); }
+.g-copy { flex-shrink:0; background:var(--navy); color:#fff; border:none; border-radius:8px; padding:10px 14px; font-size:calc(12.5px * var(--fs,1)); font-weight:700; cursor:pointer; font-family:'Noto Sans KR',sans-serif; }
+.g-copy:active { opacity:0.8; }
+.g-copy.gold { background:var(--gold); color:var(--navy); }
+.g-howto { padding:10px 14px; font-size:calc(11.5px * var(--fs,1)); color:var(--tm); line-height:1.7; background:rgba(26,53,102,0.04); }
+.g-form { padding:12px 14px; }
+.g-field { margin-bottom:10px; }
+.g-field label { display:block; font-size:calc(11.5px * var(--fs,1)); color:var(--tm); margin-bottom:4px; }
+.g-field input, .g-field select { width:100%; padding:10px 12px; border:1px solid var(--bdr); border-radius:8px; background:var(--ww); color:var(--td); font-size:calc(15px * var(--fs,1)); font-family:'Noto Sans KR',sans-serif; }
+.g-result { display:flex; align-items:center; gap:10px; margin-top:4px; padding:10px 12px; border-radius:8px; background:rgba(184,150,62,0.12); }
+.g-memo { flex:1; min-width:0; font-size:calc(17px * var(--fs,1)); font-weight:700; color:var(--td); word-break:break-all; }
+.g-memo.empty { font-size:calc(12px * var(--fs,1)); font-weight:400; color:var(--tg); }
+.g-small { font-size:calc(11px * var(--fs,1)); color:var(--tg); line-height:1.6; margin-top:8px; }
+.g-ex { font-size:calc(11.5px * var(--fs,1)); color:var(--tm); line-height:1.7; padding:10px 14px 0; }
+.g-note { padding:10px 14px; font-size:calc(11.5px * var(--fs,1)); color:var(--tm); line-height:1.7; border-bottom:0.5px solid var(--bdr); }
+.g-note:last-child { border-bottom:none; }
+.g-call { display:block; margin:12px 14px; text-align:center; text-decoration:none; background:var(--ww); color:var(--accent); border:1px solid var(--bdr); border-radius:8px; padding:11px; font-size:calc(13px * var(--fs,1)); font-weight:700; }
+.g-verse { text-align:center; padding:14px; font-family:'Noto Serif KR',serif; font-size:calc(12px * var(--fs,1)); color:var(--tm); line-height:1.7; }
+html.dark .g-howto { background:rgba(255,255,255,0.05); }
+html.dark .g-copy { background:#2f4a86; }
+html.dark .g-copy.gold { background:var(--gold); color:#1b2130; }
+
 /* ── BIBLE GRID ── */
 .bible-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; padding:12px 14px; }
 .b-day { background:rgba(26,53,102,0.06); border-radius:8px; padding:8px; text-align:center; }
@@ -551,6 +581,7 @@ html.dark .sr-date { color:#a9bff0; } html.dark .sr-hit b { color:#a9bff0; }
     <button class="tab-btn" onclick="sw(this,'s3')">책임담당</button>
     <button class="tab-btn" onclick="sw(this,'s4')">성도교제</button>
     <button class="tab-btn" onclick="sw(this,'s5')">알림·예고</button>
+    <button class="tab-btn" onclick="sw(this,'s6')" id="tab-giving" style="display:none">헌금안내</button>
   </div>
 
   <!-- S1: 예배순서 (예배 카드는 교회 설정의 services·weekday 목록대로 그려짐) -->
@@ -609,6 +640,11 @@ html.dark .sr-date { color:#a9bff0; } html.dark .sr-hit b { color:#a9bff0; }
     </div>
   </div>
 
+  <!-- S6: 온라인 헌금 안내 (교회 설정 config.json의 giving에서만 그림 · 주보 변환과 무관 · 입력값은 어디에도 저장·전송하지 않음) -->
+  <div id="s6" class="sec">
+    <div id="giving-content"></div>
+  </div>
+
   <!-- FOOTER (모든 탭 공통, 교회 설정에서 채움) -->
   <div class="footer" id="footer"></div>
 
@@ -619,6 +655,7 @@ html.dark .sr-date { color:#a9bff0; } html.dark .sr-hit b { color:#a9bff0; }
     <button class="bb" onclick="sw2(this,'s3')" id="b3">책임담당</button>
     <button class="bb" onclick="sw2(this,'s4')" id="b4">성도교제</button>
     <button class="bb" onclick="sw2(this,'s5')" id="b5">알림</button>
+    <button class="bb" onclick="sw2(this,'s6')" id="b6" style="display:none">헌금</button>
   </div>
 
 </div><!-- #app -->
@@ -657,12 +694,13 @@ async function fetchJson(url) {
 }
 
 // ── 탭 전환 ──
+const SECS = ['s1','s2','s3','s4','s5','s6'];
 function sw(btn, id) {
   document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('on'));
   document.querySelectorAll('.sec').forEach(s => s.classList.remove('on'));
   btn.classList.add('on');
   document.getElementById(id).classList.add('on');
-  ['s1','s2','s3','s4','s5'].forEach((s,i) => {
+  SECS.forEach((s,i) => {
     document.getElementById('b'+(i+1)).classList.toggle('on', s===id);
   });
 }
@@ -672,7 +710,7 @@ function sw2(btn, id) {
   btn.classList.add('on');
   document.getElementById(id).classList.add('on');
   document.querySelectorAll('.tab-btn').forEach((b,i) => {
-    b.classList.toggle('on', ['s1','s2','s3','s4','s5'][i]===id);
+    b.classList.toggle('on', SECS[i]===id);
   });
 }
 
@@ -952,6 +990,122 @@ function applyConfig(c) {
   f += `<div class="f-small"><a href="/privacy.html?church=${esc(ID)}" target="_blank" rel="noopener">개인정보처리방침</a> · ${esc(appName)}</div>`;
   f += `<div class="f-small">개발문의 <a href="https://withlab.org/" target="_blank" rel="noopener">WITH LAB (withlab.org)</a></div>`;
   document.getElementById('footer').innerHTML = f;
+
+  // 온라인 헌금 안내 (설정에만 의존 · 주보 데이터와 무관)
+  try { renderGiving(CFG.giving); } catch (e) { console.error('헌금 안내 오류:', e); renderGiving(null); }
+}
+
+// ══════════════════════════════════════════════
+//  온라인 헌금 안내
+//  계좌번호는 매주 주보 변환(AI)에서 가져오지 않고, 사람이 확인해 넣은 config.json의 giving에서만 읽습니다.
+//  입금자명 만들기 칸의 입력값은 이 화면 안에서만 쓰이고 저장·전송되지 않습니다.
+// ══════════════════════════════════════════════
+let GIVING = null;
+function validAccounts(g) {
+  return arr(g && g.accounts).filter(a => a && a.label && /^\d[\d-]{5,}\d$/.test(String(a.number || '').trim()));
+}
+function renderGiving(g) {
+  const box = document.getElementById('giving-content');
+  const tab = document.getElementById('tab-giving'), bb = document.getElementById('b6');
+  const accs = validAccounts(g);
+  const on = !!g && (CFG.sections || {}).giving !== false && accs.length > 0;
+  tab.style.display = on ? '' : 'none';
+  bb.style.display = on ? '' : 'none';
+  if (!on) { GIVING = null; box.innerHTML = ''; return; }
+  GIVING = { accounts: accs, g };
+
+  let h = `<div class="card"><div class="card-head gold"><div class="card-title dark">${esc(g.title || '온라인 헌금 계좌 안내')}</div></div>`;
+  h += `<div class="g-howto">계좌번호 옆 <b>복사</b>를 누른 뒤, 쓰시는 은행 앱의 계좌이체 화면에 붙여넣으세요.</div>`;
+  h += accs.map((a, i) => {
+    const holder = a.holder ? `<span class="g-holder"> · 예금주 ${esc(a.holder)}</span>` : '';
+    return `<div class="g-acc"><div class="g-acc-label">${esc(a.label)}</div>`
+      + `<div class="g-acc-line"><div class="g-acc-num"><div class="g-bank">${esc(a.bank || '')}${holder}</div>`
+      + `<div class="g-num">${esc(String(a.number).trim())}</div></div>`
+      + `<button class="g-copy" onclick="copyAccount(${i})">복사</button></div></div>`;
+  }).join('');
+  h += `</div>`;
+
+  // 입금자명 만들기
+  const types = arr(g.memoTypes).map(String).filter(Boolean);
+  if (g.memoHelper !== false) {
+    h += `<div class="card"><div class="card-head"><div class="card-title">입금자명 만들기</div></div>`;
+    if (g.memoGuide) h += `<div class="g-ex">기재사항: <b>${esc(g.memoGuide)}</b>`
+      + (arr(g.memoExamples).length ? `<br>예시: ${arr(g.memoExamples).map(esc).join(', ')}` : '') + `</div>`;
+    h += `<div class="g-form">`
+      + `<div class="g-field"><label for="g-name">헌금자 성명</label><input id="g-name" type="text" autocomplete="off" placeholder="예: 이요셉" oninput="updateMemo()"></div>`
+      + `<div class="g-field"><label for="g-zone">구역</label><input id="g-zone" type="text" inputmode="numeric" autocomplete="off" placeholder="예: 511" oninput="updateMemo()"></div>`
+      + `<div class="g-field"><label for="g-type">헌금내용</label><select id="g-type" onchange="updateMemo()">`
+      + `<option value="">선택하세요</option>` + types.map(t => `<option value="${esc(t)}">${esc(t)}</option>`).join('')
+      + `<option value="__custom">직접 입력</option></select></div>`
+      + `<div class="g-field" id="g-custom-wrap" style="display:none"><label for="g-custom">헌금내용 직접 입력</label><input id="g-custom" type="text" autocomplete="off" placeholder="예: 목적" oninput="updateMemo()"></div>`
+      + `<div class="g-result"><div class="g-memo empty" id="g-memo">위 칸을 채우면 입금자명이 만들어집니다</div>`
+      + `<button class="g-copy gold" id="g-memo-copy" onclick="copyMemo()" style="display:none">복사</button></div>`
+      + `<div class="g-small">은행 앱의 <b>'받는 분 통장 표시'</b>(입금자명) 칸에 넣으세요. 교회 통장에 이 이름으로 찍힙니다. 은행에 따라 입금자명 글자 수가 정해져 있어 뒷부분이 잘릴 수 있습니다. 입력하신 내용은 이 화면에서만 쓰이고 어디에도 저장되지 않습니다.</div>`
+      + `</div></div>`;
+  }
+
+  // 안내 · 문의 · 말씀
+  const notes = arr(g.notes).map(String).filter(Boolean);
+  const phone = String(g.contactPhone || CFG.phone || '').trim();
+  if (notes.length || phone) {
+    h += `<div class="card"><div class="card-head"><div class="card-title">안내</div></div>`
+      + notes.map(n => `<div class="g-note">${esc(n)}</div>`).join('')
+      + (phone ? `<a class="g-call" href="tel:${esc(phone.replace(/[^\d+]/g, ''))}">사무실 전화 ${esc(phone)}</a>` : '')
+      + `</div>`;
+  }
+  if (g.verse) h += `<div class="g-verse">${esc(g.verse)}</div>`;
+  box.innerHTML = h;
+}
+
+function buildMemo(name, zone, type) {
+  const clean = (v) => String(v || '').replace(/\s+/g, '');
+  name = clean(name); zone = clean(zone).replace(/[^\d]/g, ''); type = clean(type);
+  if (!name || !type) return '';
+  return name + zone + type;
+}
+function updateMemo() {
+  const v = (id) => { const n = document.getElementById(id); return n ? n.value : ''; };
+  const sel = v('g-type');
+  const wrap = document.getElementById('g-custom-wrap');
+  if (wrap) wrap.style.display = sel === '__custom' ? '' : 'none';
+  const memo = buildMemo(v('g-name'), v('g-zone'), sel === '__custom' ? v('g-custom') : sel);
+  const out = document.getElementById('g-memo'), btn = document.getElementById('g-memo-copy');
+  if (!out) return;
+  out.textContent = memo || '위 칸을 채우면 입금자명이 만들어집니다';
+  out.classList.toggle('empty', !memo);
+  if (btn) btn.style.display = memo ? '' : 'none';
+}
+
+// 복사: 최신 방식 → 옛 방식 → 직접 복사 창 (카톡 안 브라우저·오래된 폰 대비)
+async function copyText(text, okMsg) {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      showToast(okMsg); return true;
+    }
+  } catch (e) {}
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed'; ta.style.top = '-1000px'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, text.length);
+    const ok = document.execCommand('copy');
+    document.body.removeChild(ta);
+    if (ok) { showToast(okMsg); return true; }
+  } catch (e) {}
+  window.prompt('길게 눌러 복사하세요', text);
+  return false;
+}
+function copyAccount(i) {
+  const a = GIVING && GIVING.accounts[i];
+  if (!a) return;
+  const digits = String(a.number).replace(/[^\d]/g, '');   // 은행 앱에는 숫자만 붙여넣는 편이 안전
+  copyText(digits, (a.bank ? a.bank + ' ' : '') + '계좌번호가 복사되었습니다.\n은행 앱의 계좌번호 칸에 붙여넣으세요.');
+}
+function copyMemo() {
+  const n = document.getElementById('g-memo');
+  if (!n || n.classList.contains('empty')) return;
+  copyText(n.textContent, '입금자명이 복사되었습니다.\n은행 앱의 받는 분 통장 표시 칸에 붙여넣으세요.');
 }
 
 // ══════════════════════════════════════════════
