@@ -288,6 +288,7 @@ html.dark .g-copy.gold { background:var(--gold); color:#1b2130; }
 .f-when { font-size:calc(11.5px * var(--fs,1)); color:var(--tg); margin-top:2px; }
 .f-dday { display:inline-block; margin-left:6px; font-size:calc(10.5px * var(--fs,1)); font-weight:700; color:#fff; background:var(--gold); border-radius:9px; padding:1px 7px; }
 .f-dday.soon { background:#c0392b; }
+.f-desc a { color:var(--accent); font-weight:600; }
 .f-desc { font-size:calc(12.5px * var(--fs,1)); color:var(--tm); line-height:1.7; margin-top:6px; white-space:pre-line; word-break:keep-all; }
 .f-go { display:block; margin-top:10px; text-align:center; text-decoration:none; background:var(--navy); color:#fff; border-radius:8px; padding:11px; font-size:calc(13px * var(--fs,1)); font-weight:700; }
 .f-go:active { opacity:0.8; }
@@ -644,7 +645,7 @@ details.g-sect[open] > summary .card-title::after { content:' ▴'; }
     <button class="tab-btn" data-s="s4" onclick="sw(this,'s4')">성도교제</button>
     <button class="tab-btn" data-s="s6" id="t6" style="display:none" onclick="sw(this,'s6')">구역·가정</button>
     <button class="tab-btn" data-s="s5" onclick="sw(this,'s5')">알림·예고</button>
-    <button class="tab-btn" data-s="s8" onclick="sw(this,'s8')" id="t8" style="display:none">신청</button>
+    <button class="tab-btn" data-s="s8" onclick="sw(this,'s8')" id="t8" style="display:none">신청·모집</button>
     <button class="tab-btn" data-s="s7" onclick="sw(this,'s7')" id="tab-giving" style="display:none">헌금안내</button>
   </div>
 
@@ -1547,12 +1548,29 @@ function formsOn() { return !!(CFG.sections && CFG.sections.forms === true); }
 function todayKST() { return new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10); }
 function mdLabel(iso) { const m = String(iso).match(/^\d{4}-(\d{2})-(\d{2})$/); return m ? Number(m[1]) + '/' + Number(m[2]) : ''; }
 function dayDiff(a, b) { return Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 86400000); }
+let FORMS_DATA = null;
+// 주보(교회생활)에 실린 광고 중 제목·내용에 모집·신청·접수가 들어 있는 것을 그대로 모아 보여 줌 (따로 적을 필요 없음)
+function juboNotices() {
+  const out = [];
+  arr(currentJubo && currentJubo.church_life).forEach(c => arr(c && c.items).forEach(it => {
+    if (!it || !it.title) return;
+    const title = String(it.title).replace(/^\s*\d+\s*[.)]\s*/, ''), desc = String(it.desc || '');
+    if (/모집|신청|접수/.test(title + ' ' + desc)) out.push({ title, desc, cat: String(c.category || '') });
+  }));
+  return out;
+}
+// 글 속 전화번호를 누르면 전화가 걸리게
+function linkPhones(html) {
+  return String(html).replace(/0\d{1,2}[-.)\s]\s?\d{3,4}[-.\s]\d{4}/g, m => `<a href="tel:${m.replace(/\D/g, '')}">${m}</a>`);
+}
+function refreshForms() { if (formsOn()) { try { renderForms(FORMS_DATA); } catch (e) { console.error('신청 목록 오류:', e); } } }
 async function loadForms() {
   const on = formsOn();
   ['t8', 'b8'].forEach(id => { const n = document.getElementById(id); if (n) n.style.display = on ? '' : 'none'; });
   if (!on) return;
   let data = null;
   try { data = await fetchJson(DATA + 'forms.json'); } catch (e) { data = null; }
+  FORMS_DATA = data;
   try { renderForms(data); } catch (e) { console.error('신청 목록 오류:', e); renderForms(null); }
 }
 function renderForms(data) {
@@ -1561,7 +1579,7 @@ function renderForms(data) {
   const today = todayKST();
   const iso = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : '';
   const items = arr(data && data.items).filter(x => x && x.title).map(x => ({
-    title: String(x.title), desc: String(x.desc || ''), start: iso(x.start), end: iso(x.end), url: safeUrl(x.url),
+    title: String(x.title), desc: String(x.desc || ''), start: iso(x.start), end: iso(x.end), url: safeUrl(x.url), phone: String(x.phone || ''),
   })).filter(x => !x.end || x.end >= today);          // 마감이 지난 신청은 숨김
   const open = items.filter(x => !x.start || x.start <= today);
   const soon = items.filter(x => x.start && x.start > today);
@@ -1575,13 +1593,19 @@ function renderForms(data) {
     return `<div class="f-item"><div class="f-ttl">${esc(x.title)}</div><div class="f-when">${esc(when)}${dday}</div>`
       + (x.desc ? `<div class="f-desc">${esc(x.desc)}</div>` : '')
       + (upcoming ? '<div class="f-wait">접수 시작 전입니다</div>'
+         : /^tel:/.test(x.url) ? `<a class="f-go" href="${esc(x.url)}">전화로 신청·문의${x.phone ? ' ' + esc(x.phone) : ''}</a>`
          : x.url ? `<a class="f-go" href="${esc(x.url)}" target="_blank" rel="noopener">신청하기</a>`
          : '<div class="f-wait">교회 사무실로 신청해 주세요</div>')
       + '</div>';
   };
-  let h = '<div class="card"><div class="card-head"><div class="card-title">지금 접수 중인 신청</div></div>'
-    + (open.length ? open.map(x => card(x, false)).join('') : '<div class="empty-note">지금 접수 중인 신청이 없습니다.</div>') + '</div>';
+  const fromJubo = isViewingArchive ? [] : juboNotices();
+  let h = '<div class="card"><div class="card-head"><div class="card-title">지금 접수 중인 신청·모집</div></div>'
+    + (open.length ? open.map(x => card(x, false)).join('')
+       : `<div class="empty-note">${fromJubo.length ? '온라인으로 접수 중인 신청은 없습니다. 아래 주보 안내를 확인해 주세요.' : '지금 접수 중인 신청·모집이 없습니다.'}</div>`) + '</div>';
   if (soon.length) h += '<div class="card"><div class="card-head soft1"><div class="card-title">접수 예정</div></div>' + soon.map(x => card(x, true)).join('') + '</div>';
+  if (fromJubo.length) h += '<div class="card"><div class="card-head gold"><div class="card-title dark">이번 주 주보의 신청·모집 안내</div></div>'
+    + fromJubo.map(x => `<div class="f-item"><div class="f-ttl">${esc(x.title)}</div>${x.cat ? `<div class="f-when">${esc(x.cat)}</div>` : ''}`
+      + (x.desc ? `<div class="f-desc">${linkPhones(esc(x.desc))}</div>` : '') + '</div>').join('') + '</div>';
   h += '<div class="f-foot">"신청하기"를 누르면 교회가 관리하는 신청서(설문)가 열립니다.<br>이 앱은 신청 내용을 받거나 저장하지 않습니다.</div>';
   box.innerHTML = h;
 }
@@ -1653,6 +1677,7 @@ async function loadCurrentJubo() {
     const d = await fetchJson(DATA + 'jubo.json');
     render(d);
     loadGroupFor(d, false);
+    refreshForms();
     document.querySelectorAll('.tab-btn')[0].click();
     window.scrollTo(0, 0);
   } catch(e) { alert('주보를 불러올 수 없습니다.'); }
@@ -1735,6 +1760,7 @@ async function loadArchiveJubo(file) {
     render(d);
     isViewingArchive = true;
     loadGroupFor(d, true);
+    refreshForms();
     document.getElementById('viewing-banner').classList.add('show');
     document.querySelectorAll('.tab-btn')[0].click();
     window.scrollTo(0, 0);
