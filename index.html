@@ -1223,7 +1223,7 @@ function render(d) {
     el('worship-grid').innerHTML = svcCfg.map(c => {
       const s = svcData[c.key] || {};
       return `<div class="w-card" onclick="goOrder('svc-${esc(c.key)}')"><div class="w-card-t">${esc(c.label)}</div>`
-        + `<div class="w-card-v${c.main ? ' gold' : ''}">${esc(c.time)}</div><div class="w-card-s">${nb(esc(s.conductor))}</div></div>`;
+        + `<div class="w-card-v">${esc(c.time)}</div><div class="w-card-s">${nb(esc(s.conductor))}</div></div>`;
     }).join('');
   });
 
