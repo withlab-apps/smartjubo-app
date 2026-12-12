@@ -176,6 +176,8 @@ body {
 .footer a { color:var(--tg); text-decoration:none; }
 .footer a:active { color:var(--navy); }
 html.dark .footer a:active { color:var(--accent); }
+.footer .f-quick { display:flex; flex-wrap:wrap; justify-content:center; gap:8px; margin-bottom:16px; }
+.footer .f-quick a { padding:9px 14px; border-radius:20px; border:0.5px solid var(--bdr); background:var(--ww); color:var(--accent); font-weight:600; font-size:calc(12px * var(--fs,1)); line-height:1.3; }
 .footer .f-links { margin-top:8px; }
 .footer .f-links a { padding:0 6px; }
 .footer .f-small { margin-top:8px; font-size:calc(10px * var(--fs,1)); opacity:0.75; }
@@ -981,7 +983,12 @@ function applyConfig(c) {
 
   // 푸터
   const a = (url, text) => url ? `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(text)}</a>` : esc(text);
-  let f = `<div class="f-name">${esc([CFG.denomination, name].filter(Boolean).join(' '))}</div>`;
+  // 바로가기 버튼: 찾아오시는 길(mapUrl) + 교회 설정의 quickLinks [{label, url}]
+  const quick = [];
+  if (safeUrl(CFG.mapUrl)) quick.push({ label: '찾아오시는 길', url: CFG.mapUrl });
+  arr(CFG.quickLinks).forEach(q => { if (q && q.label && safeUrl(q.url)) quick.push(q); });
+  let f = quick.length ? `<div class="f-quick">${quick.map(q => `<a href="${esc(safeUrl(q.url))}" target="_blank" rel="noopener">${esc(q.label)}</a>`).join('')}</div>` : '';
+  f += `<div class="f-name">${esc([CFG.denomination, name].filter(Boolean).join(' '))}</div>`;
   if (CFG.address) f += `<div>${a(safeUrl(CFG.mapUrl), CFG.address + (CFG.postalCode ? ' (' + CFG.postalCode + ')' : ''))}</div>`;
   const contact = [];
   if (CFG.phone) contact.push(`<a href="tel:${esc(String(CFG.phone).replace(/[^\d+]/g, ''))}">전화 ${esc(CFG.phone)}</a>`);
