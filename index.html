@@ -281,6 +281,23 @@ html.dark .g-howto { background:rgba(255,255,255,0.05); }
 html.dark .g-copy { background:#2f4a86; }
 html.dark .g-copy.gold { background:var(--gold); color:#1b2130; }
 
+/* ── 부서 주보 ── */
+.d-seg { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px; }
+.d-seg button { padding:7px 14px; border-radius:18px; border:0.5px solid var(--bdr); background:var(--ww); color:var(--tm); font-family:'Noto Sans KR',sans-serif; font-size:calc(12.5px * var(--fs,1)); cursor:pointer; }
+.d-seg button.on { background:var(--navy); border-color:var(--navy); color:#fff; font-weight:700; }
+.d-row { display:flex; gap:10px; padding:9px 14px; border-bottom:0.5px solid var(--bdr); font-size:calc(13px * var(--fs,1)); line-height:1.55; }
+.d-row:last-child { border-bottom:none; }
+.d-row .n { flex:0 0 calc(74px * var(--fs,1)); color:var(--accent); font-weight:700; word-break:keep-all; }
+.d-row .v { flex:1; min-width:0; color:var(--td); word-break:keep-all; overflow-wrap:anywhere; }
+.d-row .w { flex:0 0 auto; max-width:38%; text-align:right; color:var(--tg); font-size:calc(12px * var(--fs,1)); word-break:keep-all; }
+.d-row a, .d-li a { color:var(--accent); text-decoration:underline; text-decoration-style:dotted; text-underline-offset:3px; overflow-wrap:anywhere; }
+.d-verse { padding:12px 14px; }
+.d-verse .t { font-family:'Noto Serif KR',serif; font-size:calc(14px * var(--fs,1)); line-height:1.8; color:var(--td); word-break:keep-all; }
+.d-verse .r { margin-top:5px; font-size:calc(12px * var(--fs,1)); color:var(--tg); }
+.d-li { padding:10px 14px 10px 14px; border-bottom:0.5px solid var(--bdr); font-size:calc(12.5px * var(--fs,1)); line-height:1.7; color:var(--tm); word-break:keep-all; display:flex; gap:8px; }
+.d-li:last-child { border-bottom:none; }
+.d-li b { flex:0 0 auto; color:var(--accent); }
+
 /* ── 각종 신청 ── */
 .f-item { padding:13px 14px; border-bottom:0.5px solid var(--bdr); }
 .f-item:last-child { border-bottom:none; }
@@ -644,6 +661,7 @@ details.g-sect[open] > summary .card-title::after { content:' ▴'; }
     <button class="tab-btn" data-s="s3" onclick="sw(this,'s3')">책임담당</button>
     <button class="tab-btn" data-s="s4" onclick="sw(this,'s4')">성도교제</button>
     <button class="tab-btn" data-s="s6" id="t6" style="display:none" onclick="sw(this,'s6')">구역·가정</button>
+    <button class="tab-btn" data-s="s9" id="t9" style="display:none" onclick="sw(this,'s9')">부서 주보</button>
     <button class="tab-btn" data-s="s5" onclick="sw(this,'s5')">알림·예고</button>
     <button class="tab-btn" data-s="s8" onclick="sw(this,'s8')" id="t8" style="display:none">신청·모집</button>
     <button class="tab-btn" data-s="s7" onclick="sw(this,'s7')" id="tab-giving" style="display:none">헌금안내</button>
@@ -697,6 +715,11 @@ details.g-sect[open] > summary .card-title::after { content:' ▴'; }
     <div id="group-content"></div>
   </div>
 
+  <!-- S9: 부서 주보 (교회 설정 sections.dept 가 true 일 때만 · dept.json · 그 주일에 올라온 부서만) -->
+  <div id="s9" class="sec">
+    <div id="dept-content"></div>
+  </div>
+
   <!-- S5: 알림·예고 -->
   <div id="s5" class="sec">
     <div class="card" id="bible-card">
@@ -730,6 +753,7 @@ details.g-sect[open] > summary .card-title::after { content:' ▴'; }
     <button class="bb" data-s="s3" onclick="sw2(this,'s3')" id="b3">담당</button>
     <button class="bb" data-s="s4" onclick="sw2(this,'s4')" id="b4">교제</button>
     <button class="bb" data-s="s6" onclick="sw2(this,'s6')" id="b6" style="display:none">구역</button>
+    <button class="bb" data-s="s9" onclick="sw2(this,'s9')" id="b9" style="display:none">부서</button>
     <button class="bb" data-s="s5" onclick="sw2(this,'s5')" id="b5">알림</button>
     <button class="bb" data-s="s8" onclick="sw2(this,'s8')" id="b8" style="display:none">신청</button>
     <button class="bb" data-s="s7" onclick="sw2(this,'s7')" id="b7" style="display:none">헌금</button>
@@ -1540,6 +1564,74 @@ function renderFamily(F, g, noToday) {
 }
 
 // ══════════════════════════════════════════════
+//  부서 주보 (dept.json)
+//  교회학교·교육부서가 따로 만든 주보. 부서를 미리 정하지 않고, 그 주일에 올라온 부서만 버튼으로 나옵니다.
+//  보는 주보와 같은 주일 것만 보여 줍니다(지난 주보를 보면 그 주의 부서 주보).
+// ══════════════════════════════════════════════
+let currentDept = null, deptPick = '';
+function deptOn() { return !!(CFG.sections && CFG.sections.dept === true); }
+async function loadDeptFor(jubo, archived) {
+  const on = deptOn();
+  ['t9', 'b9'].forEach(id => { const n = document.getElementById(id); if (n) n.style.display = on ? '' : 'none'; });
+  currentDept = null;
+  if (!on) return;
+  const key = dateKey(jubo && jubo.meta && jubo.meta.date);
+  let d = null;
+  try { d = await fetchJson(DATA + (archived ? 'archive/dept-' + key + '.json' : 'dept.json')); } catch (e) { d = null; }
+  if (d && !archived && key && dateKey(d.date) && dateKey(d.date) < key) d = null;   // 지난주 것은 이번 주 화면에 내지 않음
+  currentDept = d;
+  renderDept();
+}
+function pickDept(name) {
+  deptPick = name;
+  try { localStorage.setItem('jubo_dept_' + ID, name); } catch (e) {}
+  renderDept();
+}
+function linkUrls(html) {
+  return String(html).replace(/https?:\/\/[^\s<)"']+/g, u => { const s = safeUrl(u.replace(/&amp;/g, '&')); return s ? `<a href="${esc(s)}" target="_blank" rel="noopener">${u}</a>` : u; });
+}
+function renderDept() {
+  const box = document.getElementById('dept-content');
+  if (!box) return;
+  const items = arr(currentDept && currentDept.items).filter(x => x && x.dept);
+  if (!items.length) {
+    box.innerHTML = `<div class="card"><div class="empty-note">${isViewingArchive ? '이 주에 올라온 부서 주보가 없습니다.' : '이번 주에 올라온 부서 주보가 아직 없습니다.'}</div></div>`;
+    return;
+  }
+  let saved = ''; try { saved = localStorage.getItem('jubo_dept_' + ID) || ''; } catch (e) {}
+  const names = items.map(x => String(x.dept));
+  if (names.indexOf(deptPick) < 0) deptPick = names.indexOf(saved) >= 0 ? saved : names[0];
+  const D = items[names.indexOf(deptPick)];
+  let h = '';
+  if (items.length > 1) h += '<div class="d-seg">' + items.map((x, i) =>
+    `<button class="${x.dept === deptPick ? 'on' : ''}" onclick="pickDept(currentDept.items.filter(y => y && y.dept)[${i}].dept)">${esc(x.dept)}</button>`).join('') + '</div>';
+  try {
+    const sub = [D.date || currentDept.date, D.issue, D.time ? '예배 ' + D.time : ''].filter(Boolean).join(' · ');
+    const order = arr(D.order).filter(o => o && (o.name || o.detail));
+    h += `<div class="card"><div class="card-head g-hd"><div class="card-title">${esc(D.title || D.dept + ' 주보')}</div></div>`
+      + (sub ? `<div class="x-note" style="border-bottom:0.5px solid var(--bdr)">${esc(sub)}</div>` : '')
+      + order.map(o => `<div class="d-row"><div class="n">${esc(o.name)}</div><div class="v">${/성경|봉독|말씀/.test(o.name) ? linkScripture(esc(o.detail)) : linkByName(o.name, esc(o.detail))}</div>${o.person ? `<div class="w">${esc(o.person)}</div>` : ''}</div>`).join('')
+      + '</div>';
+    const sc = D.scripture || {};
+    if (sc.text || sc.ref) h += `<div class="card"><div class="card-head gold"><div class="card-title dark">오늘의 말씀</div></div><div class="d-verse">`
+      + (sc.text ? `<div class="t">${esc(sc.text)}</div>` : '') + (sc.ref ? `<div class="r">${gPassage(sc.ref)}</div>` : '') + '</div></div>';
+    arr(D.notices).filter(n => n && arr(n.items).length).forEach(n => {
+      h += `<div class="card"><div class="card-head"><div class="card-title">${esc(n.title || '알림')}</div></div>`
+        + arr(n.items).map((t, i) => `<div class="d-li"><b>${i + 1}</b><div>${linkPhones(linkUrls(esc(t)))}</div></div>`).join('') + '</div>';
+    });
+    arr(D.tables).filter(t => t && arr(t.rows).length).forEach(t => {
+      const cols = arr(t.columns).map(esc);
+      h += `<div class="card"><div class="card-head soft1"><div class="card-title">${esc(t.title || '표')}</div></div><div class="x-wrap"><table class="x-table">`
+        + (cols.some(Boolean) ? '<tr>' + cols.map(c => `<th>${c}</th>`).join('') + '</tr>' : '')
+        + arr(t.rows).filter(Array.isArray).map(r => '<tr>' + r.map(c => `<td>${esc(c)}</td>`).join('') + '</tr>').join('')
+        + '</table></div>' + (t.note ? `<div class="x-note">${esc(t.note)}</div>` : '') + '</div>';
+    });
+    if (D.staff) h += `<details class="card g-sect"><summary class="card-head soft1 g-hd"><div class="card-title">섬기는 이들</div></summary><div class="x-text" style="border:0">${esc(D.staff)}</div></details>`;
+  } catch (e) { console.error('부서 주보 렌더 오류:', e); h += '<div class="card"><div class="empty-note">부서 주보를 표시하지 못했습니다.</div></div>'; }
+  box.innerHTML = h;
+}
+
+// ══════════════════════════════════════════════
 //  각종 신청 (forms.json)
 //  관제탑 시트 "신청" 탭에 적은 줄이 자동화로 forms.json 이 됩니다. 앱은 목록만 보여 주고
 //  신청서는 교회가 만든 설문 주소(구글 폼 등)로 엽니다. 앱은 신청 내용을 받거나 저장하지 않습니다.
@@ -1657,6 +1749,7 @@ async function start() {
     const d = await fetchJson(DATA + 'jubo.json');
     try { render(d); } catch (err) { console.error('render 오류:', err); }
     loadGroupFor(d, false);
+    loadDeptFor(d, false);
     loadForms();
   } catch (e) {
     showLoadError('주보를 불러올 수 없습니다.', e.status === 404 ? '아직 올라온 주보가 없습니다.' : '인터넷 연결을 확인해 주세요.');
@@ -1677,6 +1770,7 @@ async function loadCurrentJubo() {
     const d = await fetchJson(DATA + 'jubo.json');
     render(d);
     loadGroupFor(d, false);
+    loadDeptFor(d, false);
     refreshForms();
     document.querySelectorAll('.tab-btn')[0].click();
     window.scrollTo(0, 0);
@@ -1760,6 +1854,7 @@ async function loadArchiveJubo(file) {
     render(d);
     isViewingArchive = true;
     loadGroupFor(d, true);
+    loadDeptFor(d, true);
     refreshForms();
     document.getElementById('viewing-banner').classList.add('show');
     document.querySelectorAll('.tab-btn')[0].click();
