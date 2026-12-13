@@ -292,7 +292,7 @@ html.dark .g-copy.gold { background:var(--gold); color:#1b2130; }
 .d-row .w { flex:0 0 auto; max-width:38%; text-align:right; color:var(--tg); font-size:calc(12px * var(--fs,1)); word-break:keep-all; }
 .d-row a, .d-li a { color:var(--accent); text-decoration:underline; text-decoration-style:dotted; text-underline-offset:3px; overflow-wrap:anywhere; }
 .d-verse { padding:12px 14px; }
-.d-verse .t { font-family:'Noto Serif KR',serif; font-size:calc(14px * var(--fs,1)); line-height:1.8; color:var(--td); word-break:keep-all; }
+.d-verse .t { white-space:pre-wrap; font-family:'Noto Serif KR',serif; font-size:calc(14px * var(--fs,1)); line-height:1.8; color:var(--td); word-break:keep-all; }
 .d-verse .r { margin-top:5px; font-size:calc(12px * var(--fs,1)); color:var(--tg); }
 .d-li { padding:10px 14px 10px 14px; border-bottom:0.5px solid var(--bdr); font-size:calc(12.5px * var(--fs,1)); line-height:1.7; color:var(--tm); word-break:keep-all; display:flex; gap:8px; }
 .d-li:last-child { border-bottom:none; }
@@ -1576,10 +1576,17 @@ async function loadDeptFor(jubo, archived) {
   currentDept = null;
   if (!on) return;
   const key = dateKey(jubo && jubo.meta && jubo.meta.date);
-  let d = null;
+  let d = null, m = null;
   try { d = await fetchJson(DATA + (archived ? 'archive/dept-' + key + '.json' : 'dept.json')); } catch (e) { d = null; }
   if (d && !archived && key && dateKey(d.date) && dateKey(d.date) < key) d = null;   // 지난주 것은 이번 주 화면에 내지 않음
-  currentDept = d;
+  // 월간 주보: 보고 있는 주보의 달 것을 그 달 내내 함께 보여 줌 (같은 부서의 주간 주보가 있으면 주간이 우선)
+  if (key) { try { m = await fetchJson(DATA + 'archive/deptm-' + key.slice(0, 7) + '.json'); } catch (e) { m = null; } }
+  const weekly = arr(d && d.items).filter(x => x && x.dept);
+  const have = weekly.map(x => String(x.dept));
+  const monthly = arr(m && m.items).filter(x => x && x.dept && have.indexOf(String(x.dept)) < 0);
+  const rank = n => { const o = ['영아', '유아', '유치', '유년', '초등', '소년', '아동', '중등', '중고등', '고등', '청소년', '청년']; for (let i = 0; i < o.length; i++) if (String(n).indexOf(o[i]) >= 0) return i; return 99; };
+  const items = weekly.concat(monthly).sort((x, y) => rank(x.dept) - rank(y.dept));
+  currentDept = items.length ? { date: (d && d.date) || '', items } : null;
   renderDept();
 }
 function pickDept(name) {
@@ -1606,7 +1613,8 @@ function renderDept() {
   h += '<div class="d-seg">' + items.map((x, i) =>
     `<button class="${x.dept === deptPick ? 'on' : ''}" onclick="pickDept(currentDept.items.filter(y => y && y.dept)[${i}].dept)">${esc(x.dept)}</button>`).join('') + '</div>';
   try {
-    const sub = [D.date || currentDept.date, D.issue, D.time ? '예배 ' + D.time : ''].filter(Boolean).join(' · ');
+    const isMonthly = D.period === 'month';
+    const sub = [isMonthly ? (D.date || '') + ' 월간 주보' : (D.date || currentDept.date), isMonthly ? '' : D.issue, D.time ? '예배 ' + D.time : ''].filter(Boolean).join(' · ');
     const order = arr(D.order).filter(o => o && (o.name || o.detail));
     // 카드 제목은 늘 "○○부 주보". 인쇄된 제목이 표어 같은 다른 말이면 그 아래 한 줄로
     const theme = (D.title && String(D.title).replace(/\s/g, '').indexOf(String(D.dept).replace(/\s/g, '')) < 0) ? String(D.title) : '';
@@ -1615,9 +1623,15 @@ function renderDept() {
       + (sub ? `<div class="x-note" style="border-bottom:0.5px solid var(--bdr)">${esc(sub)}</div>` : '')
       + order.map(o => `<div class="d-row"><div class="n">${esc(o.name)}</div><div class="v">${/성경|봉독|말씀/.test(o.name) ? linkScripture(esc(o.detail)) : linkByName(o.name, esc(o.detail))}</div>${o.person ? `<div class="w">${esc(o.person)}</div>` : ''}</div>`).join('')
       + '</div>';
-    const sc = D.scripture || {};
-    if (sc.text || sc.ref) h += `<div class="card"><div class="card-head gold"><div class="card-title dark">오늘의 말씀</div></div><div class="d-verse">`
-      + (sc.text ? `<div class="t">${esc(sc.text)}</div>` : '') + (sc.ref ? `<div class="r">${gPassage(sc.ref)}</div>` : '') + '</div></div>';
+    const scs = arr(D.scriptures).concat(D.scripture ? [D.scripture] : []).filter(x => x && (x.text || x.ref));
+    if (scs.length) h += `<div class="card"><div class="card-head gold"><div class="card-title dark">${scs.length > 1 ? '말씀' : esc(scs[0].label || '오늘의 말씀')}</div></div>`
+      + scs.map(sc => `<div class="d-verse" style="border-bottom:0.5px solid var(--bdr)">`
+        + (scs.length > 1 && sc.label ? `<div class="g-sl">${esc(sc.label)}</div>` : '')
+        + (sc.text ? `<div class="t">${esc(sc.text)}</div>` : '') + (sc.ref ? `<div class="r">${gPassage(sc.ref)}</div>` : '') + '</div>').join('') + '</div>';
+    arr(D.texts).filter(t => t && arr(t.paragraphs).length).forEach(t => {
+      h += `<div class="card"><div class="card-head"><div class="card-title">${esc(t.title || '글')}</div></div><div class="g-body">`
+        + arr(t.paragraphs).map(x => `<p>${gText(x)}</p>`).join('') + '</div></div>';
+    });
     arr(D.notices).filter(n => n && arr(n.items).length).forEach(n => {
       h += `<div class="card"><div class="card-head"><div class="card-title">${esc(n.title || '알림')}</div></div>`
         + arr(n.items).map((t, i) => `<div class="d-li"><b>${i + 1}</b><div>${linkPhones(linkUrls(esc(t)))}</div></div>`).join('') + '</div>';
