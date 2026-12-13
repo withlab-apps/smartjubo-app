@@ -1603,12 +1603,15 @@ function renderDept() {
   if (names.indexOf(deptPick) < 0) deptPick = names.indexOf(saved) >= 0 ? saved : names[0];
   const D = items[names.indexOf(deptPick)];
   let h = '';
-  if (items.length > 1) h += '<div class="d-seg">' + items.map((x, i) =>
+  h += '<div class="d-seg">' + items.map((x, i) =>
     `<button class="${x.dept === deptPick ? 'on' : ''}" onclick="pickDept(currentDept.items.filter(y => y && y.dept)[${i}].dept)">${esc(x.dept)}</button>`).join('') + '</div>';
   try {
     const sub = [D.date || currentDept.date, D.issue, D.time ? '예배 ' + D.time : ''].filter(Boolean).join(' · ');
     const order = arr(D.order).filter(o => o && (o.name || o.detail));
-    h += `<div class="card"><div class="card-head g-hd"><div class="card-title">${esc(D.title || D.dept + ' 주보')}</div></div>`
+    // 카드 제목은 늘 "○○부 주보". 인쇄된 제목이 표어 같은 다른 말이면 그 아래 한 줄로
+    const theme = (D.title && String(D.title).replace(/\s/g, '').indexOf(String(D.dept).replace(/\s/g, '')) < 0) ? String(D.title) : '';
+    h += `<div class="card"><div class="card-head g-hd"><div class="card-title">${esc(D.dept)} 주보</div></div>`
+      + (theme ? `<div class="d-verse" style="padding-bottom:4px"><div class="t">${esc(theme)}</div></div>` : '')
       + (sub ? `<div class="x-note" style="border-bottom:0.5px solid var(--bdr)">${esc(sub)}</div>` : '')
       + order.map(o => `<div class="d-row"><div class="n">${esc(o.name)}</div><div class="v">${/성경|봉독|말씀/.test(o.name) ? linkScripture(esc(o.detail)) : linkByName(o.name, esc(o.detail))}</div>${o.person ? `<div class="w">${esc(o.person)}</div>` : ''}</div>`).join('')
       + '</div>';
