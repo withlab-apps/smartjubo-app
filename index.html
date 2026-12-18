@@ -407,6 +407,20 @@ a.b-day:active { opacity:0.65; }
 /* ── CATEGORY DIVIDER ── */
 .cat-div { font-size:calc(11px * var(--fs,1)); font-weight:700; color:var(--navy); padding:10px 14px 4px; letter-spacing:0.5px; }
 
+/* ── 접속 통계 (관리자용 · 주소 끝에 ?stats) ── */
+.st-wrap { padding: 4px 16px 22px; }
+.st-cards { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin:6px 0 14px; }
+.st-card { background:var(--cream); border:1px solid var(--bdr); border-radius:12px; padding:10px 6px; text-align:center; }
+.st-card .k { font-size:11px; color:var(--tg); }
+.st-card .v { font-size:22px; font-weight:800; color:var(--accent); line-height:1.3; }
+.st-card .s { font-size:11px; color:var(--tm); }
+.st-table { width:100%; border-collapse:collapse; font-size:13px; }
+.st-table th, .st-table td { padding:7px 6px; border-bottom:1px solid var(--bdr); text-align:right; color:var(--td); }
+.st-table th { font-size:11px; color:var(--tg); font-weight:600; }
+.st-table th:first-child, .st-table td:first-child { text-align:left; }
+.st-table tr.sun td { font-weight:700; color:var(--accent); }
+.st-note { font-size:11px; color:var(--tg); line-height:1.6; margin-top:12px; }
+
 /* ── 지난 주보 모달 ── */
 .archive-overlay {
   position: fixed; inset: 0; background: rgba(0,0,0,0.55);
@@ -649,6 +663,17 @@ details.g-sect[open] > summary .card-title::after { content:' ▴'; }
       </div>
       <div class="archive-search"><input id="archive-q" type="search" placeholder="이름, 설교 제목, 광고 내용으로 지난 주보 찾기" autocomplete="off" oninput="onArchiveSearch()"></div>
       <div id="archive-list"></div>
+    </div>
+  </div>
+
+  <!-- 접속 통계 (관리자용) -->
+  <div class="archive-overlay" id="stats-overlay" onclick="if(event.target===this)closeStats()">
+    <div class="archive-sheet">
+      <div class="archive-header">
+        <h3>접속 통계</h3>
+        <button class="archive-close" onclick="closeStats()">X</button>
+      </div>
+      <div class="st-wrap" id="stats-body"></div>
     </div>
   </div>
 
@@ -2076,10 +2101,49 @@ function registerServiceWorker() {
     .catch(() => {});
 }
 
+// ══════════════════════════════════════════════
+// 접속 통계 (관리자용) — 주소 끝에 ?stats 를 붙여 열면 보입니다.
+//  숫자는 자동화가 Cloudflare 에서 한 시간마다 가져와 stats.json 에 적어 둡니다.
+// ══════════════════════════════════════════════
+function closeStats() { document.getElementById('stats-overlay').classList.remove('show'); }
+function statsDay(iso, offset) {   // iso(yyyy-mm-dd) 에서 offset 일 뒤
+  const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + offset);
+  return d.toISOString().slice(0, 10);
+}
+async function openStats() {
+  const box = document.getElementById('stats-body');
+  document.getElementById('stats-overlay').classList.add('show');
+  box.innerHTML = '<div class="st-note">불러오는 중…</div>';
+  let st = null;
+  try { st = await fetchJson(DATA + 'stats.json'); } catch (e) {}
+  const days = (st && st.days) || {};
+  if (!st || !Object.keys(days).length) {
+    box.innerHTML = '<div class="st-note">아직 통계가 없습니다. 자동화가 한 시간마다 숫자를 가져오므로, 설정을 마친 뒤 조금 기다려 주세요.</div>';
+    return;
+  }
+  const today = todayKST();
+  const get = (d) => days[d] || { views: 0, visits: 0 };
+  const sum = (n) => { let v = 0, p = 0; for (let i = 0; i < n; i++) { const x = get(statsDay(today, -i)); v += Number(x.visits) || 0; p += Number(x.views) || 0; } return { visits: v, views: p }; };
+  const card = (k, x) => '<div class="st-card"><div class="k">' + k + '</div><div class="v">' + x.visits.toLocaleString() + '</div><div class="s">조회 ' + x.views.toLocaleString() + '</div></div>';
+  const wk = ['일','월','화','수','목','금','토'];
+  let rows = '';
+  for (let i = 0; i < 14; i++) {
+    const d = statsDay(today, -i), x = get(d), w = new Date(d + 'T00:00:00Z').getUTCDay();
+    rows += '<tr' + (w === 0 ? ' class="sun"' : '') + '><td>' + Number(d.slice(5, 7)) + '/' + Number(d.slice(8)) + ' (' + wk[w] + ')' + (i === 0 ? ' · 오늘' : '') + '</td><td>' + (Number(x.visits) || 0).toLocaleString() + '</td><td>' + (Number(x.views) || 0).toLocaleString() + '</td></tr>';
+  }
+  box.innerHTML =
+    '<div class="st-cards">' + card('오늘', sum(1)) + card('최근 7일', sum(7)) + card('최근 30일', sum(30)) + '</div>' +
+    '<table class="st-table"><tr><th>날짜</th><th>방문</th><th>조회</th></tr>' + rows + '</table>' +
+    '<div class="st-note">큰 숫자는 방문(주보를 보러 들어온 횟수), 작은 숫자는 조회(화면을 연 횟수)입니다.<br>' +
+    '숫자는 한 시간마다 갱신됩니다' + (st.updated ? ' · 마지막 갱신 ' + esc(st.updated) : '') + '<br>' +
+    '사람 수가 아니라 횟수이며, 광고 차단을 쓰는 분은 빠집니다. 접속이 많을 때는 어림값일 수 있습니다.</div>';
+}
+
 // 실행
 initPrefsUI();
 initKakao();
 start();
+if (ID && /[?&]stats\b/.test(location.search)) openStats();
 </script>
 <!-- 접속 통계 (Cloudflare Web Analytics · 쿠키 없음, 개인 식별 없음) -->
 <script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "904c6d82d77440f7b4548539c1d352b6"}'></script>
