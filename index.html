@@ -298,6 +298,11 @@ html.dark .g-copy.gold { background:var(--gold); color:#1b2130; }
 .d-li:last-child { border-bottom:none; }
 .d-li b { flex:0 0 auto; color:var(--accent); }
 
+.d-hist { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:-2px 0 10px; }
+.d-hist button { padding:5px 11px; border-radius:14px; border:0.5px solid var(--bdr); background:var(--ww); color:var(--accent); font-family:'Noto Sans KR',sans-serif; font-size:calc(11.5px * var(--fs,1)); cursor:pointer; }
+.d-hist .d-hist-open { border-style:dashed; color:var(--tg); }
+.d-hist-l { font-size:calc(11.5px * var(--fs,1)); color:var(--tg); margin-right:2px; }
+
 /* ── 각종 신청 ── */
 .f-item { padding:13px 14px; border-bottom:0.5px solid var(--bdr); }
 .f-item:last-child { border-bottom:none; }
@@ -1589,6 +1594,63 @@ async function loadDeptFor(jubo, archived) {
   currentDept = items.length ? { date: (d && d.date) || '', items } : null;
   renderDept();
 }
+// 부서 주보 색인(검색 + 지난 부서 주보 목록). 없거나 못 읽으면 빈 목록
+let deptIndexCache = null;
+async function getDeptIndex() {
+  if (deptIndexCache) return deptIndexCache;
+  try {
+    deptIndexCache = arr(await fetchJson(DATA + 'archive/search-dept.json')).filter(e => e && e.dept && /^\d{4}-\d{2}(-\d{2})?$/.test(e.key || ''));
+  } catch (e) { return []; }
+  return deptIndexCache;
+}
+// 어느 주(또는 달)의 어느 부서 주보로 바로 가기 — 검색 결과와 "지난 ○○부 주보"에서 씀
+async function openDeptAt(key, dept, period) {
+  closeArchive();
+  const monthly = period === 'month';
+  const curKey = dateKey(currentJubo && currentJubo.meta && currentJubo.meta.date);
+  const same = monthly ? curKey.slice(0, 7) === key : curKey === key;
+  deptPick = dept;
+  try { localStorage.setItem('jubo_dept_' + ID, dept); } catch (e) {}
+  if (same) { renderDept(); }
+  else {
+    try {
+      let file = key + '.json';
+      if (monthly) {   // 월간: 그 달의 가장 최근 주일 주보를 엶
+        const list = arr(await fetchJson(DATA + 'archive/index.json')).map(x => String(x && x.file || '')).filter(f => f.indexOf(key) === 0).sort();
+        if (!list.length) throw new Error('없음');
+        file = list[list.length - 1];
+      }
+      const d = await fetchJson(DATA + 'archive/' + file);
+      render(d);
+      isViewingArchive = true;
+      loadGroupFor(d, true);
+      await loadDeptFor(d, true);
+      refreshForms();
+      document.getElementById('viewing-banner').classList.add('show');
+    } catch (e) { alert('그 주의 주보를 불러올 수 없습니다.'); return; }
+  }
+  showSec('s9');
+  window.scrollTo(0, 0);
+}
+// "지난 ○○부 주보" — 누를 때 색인을 읽어 날짜 버튼을 펼침
+async function showDeptHistory() {
+  const box = document.getElementById('dept-hist');
+  if (!box) return;
+  box.innerHTML = '<span class="d-hist-l">불러오는 중…</span>';
+  const idx = await getDeptIndex();
+  const D = arr(currentDept && currentDept.items).filter(x => x && x.dept === deptPick)[0] || {};
+  const monthly = D.period === 'month';
+  const curKey = dateKey(currentJubo && currentJubo.meta && currentJubo.meta.date);
+  const mine = monthly ? curKey.slice(0, 7) : curKey;
+  const list = idx.filter(e => e.dept === deptPick && (e.period === 'month') === monthly && e.key !== mine).slice(0, 12);
+  if (!list.length) { box.innerHTML = `<span class="d-hist-l">다른 주의 ${esc(deptPick)} 주보가 아직 없습니다.</span>`; return; }
+  box.innerHTML = `<span class="d-hist-l">${isViewingArchive ? '다른 주' : '지난'} ${esc(deptPick)} 주보</span>` + list.map((e, i) => {
+    const m = String(e.key).split('-');
+    const label = monthly ? Number(m[1]) + '월' : Number(m[1]) + '/' + Number(m[2]);
+    return `<button data-i="${i}">${label}</button>`;
+  }).join('');
+  box.querySelectorAll('button').forEach(b => b.addEventListener('click', () => { const e = list[Number(b.dataset.i)]; openDeptAt(e.key, e.dept, e.period); }));
+}
 function pickDept(name) {
   deptPick = name;
   try { localStorage.setItem('jubo_dept_' + ID, name); } catch (e) {}
@@ -1612,6 +1674,7 @@ function renderDept() {
   let h = '';
   h += '<div class="d-seg">' + items.map((x, i) =>
     `<button class="${x.dept === deptPick ? 'on' : ''}" onclick="pickDept(currentDept.items.filter(y => y && y.dept)[${i}].dept)">${esc(x.dept)}</button>`).join('') + '</div>';
+  h += `<div class="d-hist" id="dept-hist"><button class="d-hist-open" onclick="showDeptHistory()">지난 ${esc(D.dept)} 주보 보기 ▾</button></div>`;
   try {
     const isMonthly = D.period === 'month';
     const sub = [isMonthly ? (D.date || '') + ' 월간 주보' : (D.date || currentDept.date), isMonthly ? '' : D.issue, D.time ? '예배 ' + D.time : ''].filter(Boolean).join(' · ');
@@ -1821,7 +1884,8 @@ async function runArchiveSearch() {
   try { index = await getSearchIndex(); } catch (e) { listEl.innerHTML = '<div class="sr-hint">검색 자료를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.</div>'; return; }
   const ql = q.toLowerCase(), qn = ql.replace(/\s+/g, '');
   const results = [];
-  index.forEach(e => {
+  const deptIndex = deptOn() ? await getDeptIndex() : [];
+  index.concat(deptIndex).forEach(e => {
     const hits = [];
     arr(e.items).forEach(it => {
       if (!Array.isArray(it) || hits.length >= 3) return;
@@ -1839,10 +1903,15 @@ async function runArchiveSearch() {
     if (hits.length) results.push({ e, hits });
   });
   if (!results.length) { listEl.innerHTML = `<div class="sr-hint">"${esc(q)}"이(가) 들어간 주보가 없습니다</div>`; return; }
-  listEl.innerHTML = `<div class="sr-hint">${results.length}개 주보에서 찾음</div>` + results.map(({ e, hits }) =>
-    `<div class="sr-item" data-file="${esc(e.file)}"><div class="sr-date">${esc(e.date)}${e.season ? `<small>${esc(e.season)}</small>` : ''}</div>`
+  // 날짜 최신순. 같은 주일이면 장년 주보 먼저, 그다음 부서 주보
+  const rk = e => e.dept ? String(e.key) : String(e.file).replace('.json', '');
+  results.sort((x, y) => rk(y.e).slice(0, 10).localeCompare(rk(x.e).slice(0, 10)) || (x.e.dept ? 1 : 0) - (y.e.dept ? 1 : 0));
+  listEl.innerHTML = `<div class="sr-hint">${results.length}개 주보에서 찾음</div>` + results.map(({ e, hits }) => e.dept
+    ? `<div class="sr-item" data-dkey="${esc(e.key)}" data-dept="${esc(e.dept)}" data-period="${esc(e.period || 'week')}"><div class="sr-date">${esc(e.date)}<small>${esc(e.dept)} 주보</small></div>${hits.join('')}</div>`
+    : `<div class="sr-item" data-file="${esc(e.file)}"><div class="sr-date">${esc(e.date)}${e.season ? `<small>${esc(e.season)}</small>` : ''}</div>`
     + (e.sermon ? `<div class="sr-hit"><b>말씀</b>${esc(e.sermon)}</div>` : '') + hits.join('') + '</div>').join('');
-  listEl.querySelectorAll('.sr-item').forEach(n => n.addEventListener('click', () => loadArchiveJubo(n.dataset.file)));
+  listEl.querySelectorAll('.sr-item').forEach(n => n.addEventListener('click', () =>
+    n.dataset.dept ? openDeptAt(n.dataset.dkey, n.dataset.dept, n.dataset.period) : loadArchiveJubo(n.dataset.file)));
 }
 
 async function loadArchiveList() {
