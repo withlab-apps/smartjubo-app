@@ -300,7 +300,10 @@ html.dark .g-copy.gold { background:var(--gold); color:#1b2130; }
 
 .d-hist { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:-2px 0 10px; }
 .d-hist button { padding:5px 11px; border-radius:14px; border:0.5px solid var(--bdr); background:var(--ww); color:var(--accent); font-family:'Noto Sans KR',sans-serif; font-size:calc(11.5px * var(--fs,1)); cursor:pointer; }
-.d-hist .d-hist-open { border-style:dashed; color:var(--tg); }
+.d-seg button.off { border-style:dashed; color:var(--tg); }
+.d-seg button.off.on { background:var(--navy); border-style:solid; color:#fff; }
+.d-banner { font-size:calc(11.5px * var(--fs,1)); color:var(--tm); background:var(--ww); border:0.5px dashed var(--bdr); border-radius:8px; padding:8px 12px; margin-bottom:10px; line-height:1.7; }
+.d-banner button { margin-left:4px; padding:3px 10px; border-radius:12px; border:0.5px solid var(--bdr); background:none; color:var(--accent); font-family:'Noto Sans KR',sans-serif; font-size:calc(11.5px * var(--fs,1)); cursor:pointer; }
 .d-hist-l { font-size:calc(11.5px * var(--fs,1)); color:var(--tg); margin-right:2px; }
 
 /* ── 각종 신청 ── */
@@ -1573,28 +1576,28 @@ function renderFamily(F, g, noToday) {
 //  교회학교·교육부서가 따로 만든 주보. 부서를 미리 정하지 않고, 그 주일에 올라온 부서만 버튼으로 나옵니다.
 //  보는 주보와 같은 주일 것만 보여 줍니다(지난 주보를 보면 그 주의 부서 주보).
 // ══════════════════════════════════════════════
-let currentDept = null, deptPick = '';
+let currentDept = null, deptPick = '', deptShowKey = '';   // deptShowKey: 사용자가 고른 다른 주(달)의 열쇠. 비어 있으면 이번 주
 function deptOn() { return !!(CFG.sections && CFG.sections.dept === true); }
 async function loadDeptFor(jubo, archived) {
   const on = deptOn();
   ['t9', 'b9'].forEach(id => { const n = document.getElementById(id); if (n) n.style.display = on ? '' : 'none'; });
-  currentDept = null;
+  currentDept = null; deptShowKey = '';
   if (!on) return;
   const key = dateKey(jubo && jubo.meta && jubo.meta.date);
   let d = null, m = null;
   try { d = await fetchJson(DATA + (archived ? 'archive/dept-' + key + '.json' : 'dept.json')); } catch (e) { d = null; }
-  if (d && !archived && key && dateKey(d.date) && dateKey(d.date) < key) d = null;   // 지난주 것은 이번 주 화면에 내지 않음
+  if (d && !archived && key && dateKey(d.date) && dateKey(d.date) < key) d = null;   // 지난주 것은 "이번 주"로 치지 않음(아래에서 지난 주보로 보여 줌)
   // 월간 주보: 보고 있는 주보의 달 것을 그 달 내내 함께 보여 줌 (같은 부서의 주간 주보가 있으면 주간이 우선)
   if (key) { try { m = await fetchJson(DATA + 'archive/deptm-' + key.slice(0, 7) + '.json'); } catch (e) { m = null; } }
   const weekly = arr(d && d.items).filter(x => x && x.dept);
   const have = weekly.map(x => String(x.dept));
   const monthly = arr(m && m.items).filter(x => x && x.dept && have.indexOf(String(x.dept)) < 0);
-  const rank = n => { const o = ['영아', '유아', '유치', '유년', '초등', '소년', '아동', '중등', '중고등', '고등', '청소년', '청년']; for (let i = 0; i < o.length; i++) if (String(n).indexOf(o[i]) >= 0) return i; return 99; };
-  const items = weekly.concat(monthly).sort((x, y) => rank(x.dept) - rank(y.dept));
+  const items = weekly.concat(monthly).sort((x, y) => deptRank(x.dept) - deptRank(y.dept));
   currentDept = items.length ? { date: (d && d.date) || '', items } : null;
-  renderDept();
+  await renderDept();
 }
-// 부서 주보 색인(검색 + 지난 부서 주보 목록). 없거나 못 읽으면 빈 목록
+function deptRank(n) { const o = ['영아', '유아', '유치', '유년', '초등', '소년', '아동', '중등', '중고등', '고등', '청소년', '청년']; for (let i = 0; i < o.length; i++) if (String(n).indexOf(o[i]) >= 0) return i; return 99; }
+// 부서 주보 검색 색인(글 포함, 큼) — 검색할 때만 읽음
 let deptIndexCache = null;
 async function getDeptIndex() {
   if (deptIndexCache) return deptIndexCache;
@@ -1603,81 +1606,100 @@ async function getDeptIndex() {
   } catch (e) { return []; }
   return deptIndexCache;
 }
-// 어느 주(또는 달)의 어느 부서 주보로 바로 가기 — 검색 결과와 "지난 ○○부 주보"에서 씀
-async function openDeptAt(key, dept, period) {
+// 부서 주보 목록(가벼움): 어느 부서가 어느 주(달)에 올렸는지. 최신순. 없으면 검색 색인에서 뽑아 씀
+let deptListCache = null;
+async function getDeptList() {
+  if (deptListCache) return deptListCache;
+  let l = null;
+  try { l = await fetchJson(DATA + 'archive/dept-index.json'); } catch (e) { l = null; }
+  if (!Array.isArray(l)) l = await getDeptIndex();
+  const out = arr(l).filter(e => e && e.dept && /^\d{4}-\d{2}(-\d{2})?$/.test(e.key || ''))
+    .map(e => ({ key: String(e.key), dept: String(e.dept), period: e.period === 'month' ? 'month' : 'week' }))
+    .sort((x, y) => y.key.localeCompare(x.key));
+  if (out.length) deptListCache = out;
+  return out;
+}
+const deptFileCache = {};
+async function fetchDeptItem(e) {
+  const f = (e.period === 'month' ? 'archive/deptm-' : 'archive/dept-') + e.key + '.json';
+  if (!deptFileCache[f]) deptFileCache[f] = await fetchJson(DATA + f);
+  return arr(deptFileCache[f].items).filter(x => x && x.dept === e.dept)[0] || null;
+}
+function deptKeyLabel(key, curKey) {
+  const m = String(key).split('-');
+  const yy = m[0] !== String(curKey || '').slice(0, 4) ? m[0] + '년 ' : '';
+  return yy + (m.length === 2 ? Number(m[1]) + '월' : Number(m[1]) + '/' + Number(m[2]));
+}
+// 어느 주(또는 달)의 어느 부서 주보로 바로 가기 — 검색 결과에서 씀
+async function openDeptAt(key, dept) {
   closeArchive();
-  const monthly = period === 'month';
-  const curKey = dateKey(currentJubo && currentJubo.meta && currentJubo.meta.date);
-  const same = monthly ? curKey.slice(0, 7) === key : curKey === key;
-  deptPick = dept;
+  deptPick = dept; deptShowKey = key;
   try { localStorage.setItem('jubo_dept_' + ID, dept); } catch (e) {}
-  if (same) { renderDept(); }
-  else {
-    try {
-      let file = key + '.json';
-      if (monthly) {   // 월간: 그 달의 가장 최근 주일 주보를 엶
-        const list = arr(await fetchJson(DATA + 'archive/index.json')).map(x => String(x && x.file || '')).filter(f => f.indexOf(key) === 0).sort();
-        if (!list.length) throw new Error('없음');
-        file = list[list.length - 1];
-      }
-      const d = await fetchJson(DATA + 'archive/' + file);
-      render(d);
-      isViewingArchive = true;
-      loadGroupFor(d, true);
-      await loadDeptFor(d, true);
-      refreshForms();
-      document.getElementById('viewing-banner').classList.add('show');
-    } catch (e) { alert('그 주의 주보를 불러올 수 없습니다.'); return; }
-  }
+  await renderDept();
   showSec('s9');
   window.scrollTo(0, 0);
 }
-// "지난 ○○부 주보" — 누를 때 색인을 읽어 날짜 버튼을 펼침
-async function showDeptHistory() {
-  const box = document.getElementById('dept-hist');
-  if (!box) return;
-  box.innerHTML = '<span class="d-hist-l">불러오는 중…</span>';
-  const idx = await getDeptIndex();
-  const D = arr(currentDept && currentDept.items).filter(x => x && x.dept === deptPick)[0] || {};
-  const monthly = D.period === 'month';
-  const curKey = dateKey(currentJubo && currentJubo.meta && currentJubo.meta.date);
-  const mine = monthly ? curKey.slice(0, 7) : curKey;
-  const list = idx.filter(e => e.dept === deptPick && (e.period === 'month') === monthly && e.key !== mine).slice(0, 12);
-  if (!list.length) { box.innerHTML = `<span class="d-hist-l">다른 주의 ${esc(deptPick)} 주보가 아직 없습니다.</span>`; return; }
-  box.innerHTML = `<span class="d-hist-l">${isViewingArchive ? '다른 주' : '지난'} ${esc(deptPick)} 주보</span>` + list.map((e, i) => {
-    const m = String(e.key).split('-');
-    const label = monthly ? Number(m[1]) + '월' : Number(m[1]) + '/' + Number(m[2]);
-    return `<button data-i="${i}">${label}</button>`;
-  }).join('');
-  box.querySelectorAll('button').forEach(b => b.addEventListener('click', () => { const e = list[Number(b.dataset.i)]; openDeptAt(e.key, e.dept, e.period); }));
-}
 function pickDept(name) {
-  deptPick = name;
+  deptPick = name; deptShowKey = '';
   try { localStorage.setItem('jubo_dept_' + ID, name); } catch (e) {}
   renderDept();
 }
+function pickDeptKey(key) { deptShowKey = key; renderDept(); }
 function linkUrls(html) {
   return String(html).replace(/https?:\/\/[^\s<)"']+/g, u => { const s = safeUrl(u.replace(/&amp;/g, '&')); return s ? `<a href="${esc(s)}" target="_blank" rel="noopener">${u}</a>` : u; });
 }
-function renderDept() {
+let deptRenderSeq = 0, deptNames = [];
+// 부서 버튼은 이번 주에 올린 부서 + 예전에 한 번이라도 올린 부서 모두. 이번 주 것이 없는 부서는 가장 최근 주보를 보여 줌
+async function renderDept() {
   const box = document.getElementById('dept-content');
   if (!box) return;
-  const items = arr(currentDept && currentDept.items).filter(x => x && x.dept);
-  if (!items.length) {
-    box.innerHTML = `<div class="card"><div class="empty-note">${isViewingArchive ? '이 주에 올라온 부서 주보가 없습니다.' : '이번 주에 올라온 부서 주보가 아직 없습니다.'}</div></div>`;
+  const seq = ++deptRenderSeq;
+  const cur = arr(currentDept && currentDept.items).filter(x => x && x.dept);
+  const curNames = cur.map(x => String(x.dept));
+  let list = [];
+  try { list = await getDeptList(); } catch (e) { list = []; }
+  if (seq !== deptRenderSeq) return;
+  const curKey = dateKey(currentJubo && currentJubo.meta && currentJubo.meta.date);
+  const names = curNames.slice();
+  list.forEach(e => { if (names.indexOf(e.dept) < 0) names.push(e.dept); });
+  names.sort((x, y) => deptRank(x) - deptRank(y) || x.localeCompare(y));
+  deptNames = names;
+  const thisWeek = isViewingArchive ? '이 주' : '이번 주';
+  if (!names.length) {
+    box.innerHTML = `<div class="card"><div class="empty-note">${thisWeek}에 올라온 부서 주보가 ${isViewingArchive ? '' : '아직 '}없습니다.</div></div>`;
     return;
   }
   let saved = ''; try { saved = localStorage.getItem('jubo_dept_' + ID) || ''; } catch (e) {}
-  const names = items.map(x => String(x.dept));
-  if (names.indexOf(deptPick) < 0) deptPick = names.indexOf(saved) >= 0 ? saved : names[0];
-  const D = items[names.indexOf(deptPick)];
-  let h = '';
-  h += '<div class="d-seg">' + items.map((x, i) =>
-    `<button class="${x.dept === deptPick ? 'on' : ''}" onclick="pickDept(currentDept.items.filter(y => y && y.dept)[${i}].dept)">${esc(x.dept)}</button>`).join('') + '</div>';
-  h += `<div class="d-hist" id="dept-hist"><button class="d-hist-open" onclick="showDeptHistory()">지난 ${esc(D.dept)} 주보 보기 ▾</button></div>`;
+  if (names.indexOf(deptPick) < 0) deptPick = names.indexOf(saved) >= 0 ? saved : (curNames[0] || names[0]);
+  const hist = list.filter(e => e.dept === deptPick);
+  const curItem = cur.filter(x => x.dept === deptPick)[0] || null;
+  const isCur = e => e.period === 'month' ? e.key === curKey.slice(0, 7) : e.key === curKey;
+  let D = null, shown = '';
+  try {
+    if (deptShowKey) {
+      const en = hist.filter(e => e.key === deptShowKey)[0];
+      if (en && !(curItem && isCur(en))) { D = await fetchDeptItem(en); if (D) shown = en.key; }
+    }
+    if (!D && curItem) { D = curItem; deptShowKey = ''; }
+    if (!D && hist.length) { D = await fetchDeptItem(hist[0]); if (D) shown = hist[0].key; }
+  } catch (e) { D = null; }
+  if (seq !== deptRenderSeq) return;
+  let h = '<div class="d-seg">' + names.map((n, i) =>
+    `<button class="${n === deptPick ? 'on' : ''}${curNames.indexOf(n) < 0 ? ' off' : ''}" onclick="pickDept(deptNames[${i}])">${esc(n)}</button>`).join('') + '</div>';
+  // 안내 띠: 이번 주 것이 아닌 주보를 보여 줄 때
+  if (D && D !== curItem) {
+    h += '<div class="d-banner">' + (curItem
+      ? `${esc(deptKeyLabel(shown, curKey))} ${esc(deptPick)} 주보를 보고 있습니다. <button onclick="pickDeptKey('')">${thisWeek} 주보 보기</button>`
+      : `${thisWeek} ${esc(deptPick)} 주보는 ${isViewingArchive ? '' : '아직 '}올라오지 않았습니다. ${esc(deptKeyLabel(shown, curKey))} 주보를 보여 드립니다.`) + '</div>';
+  }
+  // 다른 주(달) 바로가기
+  const others = hist.filter(e => e.key !== shown && !(D === curItem && isCur(e))).slice(0, 12);
+  if (others.length) h += `<div class="d-hist"><span class="d-hist-l">다른 주 ${esc(deptPick)} 주보</span>`
+    + others.map(e => `<button onclick="pickDeptKey('${esc(e.key)}')">${isCur(e) ? thisWeek : esc(deptKeyLabel(e.key, curKey))}</button>`).join('') + '</div>';
+  if (!D) { box.innerHTML = h + `<div class="card"><div class="empty-note">${esc(deptPick)} 주보를 불러오지 못했습니다.</div></div>`; return; }
   try {
     const isMonthly = D.period === 'month';
-    const sub = [isMonthly ? (D.date || '') + ' 월간 주보' : (D.date || currentDept.date), isMonthly ? '' : D.issue, D.time ? '예배 ' + D.time : ''].filter(Boolean).join(' · ');
+    const sub = [isMonthly ? (D.date || '') + ' 월간 주보' : (D.date || (currentDept && currentDept.date) || ''), isMonthly ? '' : D.issue, D.time ? '예배 ' + D.time : ''].filter(Boolean).join(' · ');
     const order = arr(D.order).filter(o => o && (o.name || o.detail));
     // 카드 제목은 늘 "○○부 주보". 인쇄된 제목이 표어 같은 다른 말이면 그 아래 한 줄로
     const theme = (D.title && String(D.title).replace(/\s/g, '').indexOf(String(D.dept).replace(/\s/g, '')) < 0) ? String(D.title) : '';
