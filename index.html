@@ -407,6 +407,22 @@ a.b-day:active { opacity:0.65; }
 /* ── CATEGORY DIVIDER ── */
 .cat-div { font-size:calc(11px * var(--fs,1)); font-weight:700; color:var(--navy); padding:10px 14px 4px; letter-spacing:0.5px; }
 
+/* ── 특별 예배·행사 순서지 (성탄예배·부흥사경회 등 · special.json) ── */
+.sp-card { background:var(--ww); border-radius:12px; border:1px solid var(--gold); overflow:hidden; margin-bottom:10px; }
+.sp-head { display:flex; align-items:center; gap:10px; padding:12px 14px; cursor:pointer; background:linear-gradient(90deg,var(--gold),var(--gold2)); -webkit-tap-highlight-color:transparent; }
+.sp-head .sp-h { flex:1; min-width:0; }
+.sp-badge { display:inline-block; font-size:calc(10px * var(--fs,1)); font-weight:700; color:var(--navy); background:rgba(255,255,255,0.75); border-radius:10px; padding:1px 8px; margin-bottom:3px; }
+.sp-title { font-size:calc(15px * var(--fs,1)); font-weight:800; color:var(--navy); line-height:1.35; }
+.sp-when { font-size:calc(11.5px * var(--fs,1)); color:var(--navy); margin-top:2px; }
+.sp-tog { font-size:calc(11px * var(--fs,1)); font-weight:700; color:var(--navy); white-space:nowrap; }
+.sp-body { display:none; }
+.sp-card.open .sp-body { display:block; }
+.sp-note { font-size:calc(11.5px * var(--fs,1)); color:var(--tm); padding:8px 14px; border-bottom:0.5px solid var(--bdr); line-height:1.6; }
+.sp-sec { font-size:calc(12px * var(--fs,1)); font-weight:700; color:var(--accent); background:rgba(26,53,102,0.06); padding:8px 14px; border-bottom:0.5px solid var(--bdr); line-height:1.5; }
+html.dark .sp-sec { background:rgba(255,255,255,0.07); }
+.sp-sec small { display:block; font-weight:500; color:var(--tm); font-size:calc(11px * var(--fs,1)); }
+.sp-text { font-size:calc(12px * var(--fs,1)); color:var(--tm); line-height:1.8; padding:8px 14px 10px; border-bottom:0.5px solid var(--bdr); background:rgba(184,150,62,0.06); white-space:pre-line; word-break:keep-all; }
+
 /* ── 접속 통계 (관리자용 · 주소 끝에 ?stats) ── */
 .st-wrap { padding: 4px 16px 22px; }
 .st-cards { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin:6px 0 14px; }
@@ -702,6 +718,7 @@ details.g-sect[open] > summary .card-title::after { content:' ▴'; }
 
   <!-- S1: 예배순서 (예배 카드는 교회 설정의 services·weekday 목록대로 그려짐) -->
   <div id="s1" class="sec on">
+    <div id="special-cards"></div>
     <div class="w-grid" id="worship-grid"></div>
     <div class="sermon-bg" id="sermon-card">
       <div class="s-badge" id="sermon-badge"></div>
@@ -1878,6 +1895,7 @@ async function start() {
     loadGroupFor(d, false);
     loadDeptFor(d, false);
     loadForms();
+    loadSpecial(false);
   } catch (e) {
     showLoadError('주보를 불러올 수 없습니다.', e.status === 404 ? '아직 올라온 주보가 없습니다.' : '인터넷 연결을 확인해 주세요.');
     return;
@@ -1899,6 +1917,7 @@ async function loadCurrentJubo() {
     loadGroupFor(d, false);
     loadDeptFor(d, false);
     refreshForms();
+    loadSpecial(false);
     document.querySelectorAll('.tab-btn')[0].click();
     window.scrollTo(0, 0);
   } catch(e) { alert('주보를 불러올 수 없습니다.'); }
@@ -1988,6 +2007,7 @@ async function loadArchiveJubo(file) {
     isViewingArchive = true;
     loadGroupFor(d, true);
     loadDeptFor(d, true);
+    loadSpecial(true);
     refreshForms();
     document.getElementById('viewing-banner').classList.add('show');
     document.querySelectorAll('.tab-btn')[0].click();
@@ -2099,6 +2119,58 @@ function registerServiceWorker() {
   navigator.serviceWorker.register('/sw.js', { scope: '/' + ID + '/' })
     .then(reg => { try { reg.update(); } catch(e) {} })
     .catch(() => {});
+}
+
+// ══════════════════════════════════════════════
+// 특별 예배·행사 순서지 — special.json (성탄예배, 부흥사경회, 산상집회 등 주일이 아닌 날의 순서지)
+//  예배순서 탭 맨 위에 금색 카드로 보이고, 누르면 순서가 펼쳐집니다.
+//  showFrom(없으면 바로) ~ showUntil(없으면 행사 당일)까지만 보이고, 지나면 저절로 사라집니다.
+// ══════════════════════════════════════════════
+function spLink(name, detail) {
+  const n = String(name || '').replace(/[\s*]/g, '');
+  if (/찬송|^찬양$/.test(n) && /\d+\s*장/.test(String(detail || ''))) return linkHymn(detail);
+  return linkByName(n, detail);
+}
+function renderSpecial(sp) {
+  const box = document.getElementById('special-cards');
+  if (!box) return;
+  const today = todayKST();
+  const items = arr(sp && sp.items).filter(it => it && it.title && it.date)
+    .filter(it => (!it.showFrom || today >= it.showFrom) && today <= (it.showUntil || it.date))
+    .sort((a, b) => String(a.date + (a.sort || '')).localeCompare(String(b.date + (b.sort || ''))));
+  if (!items.length) { box.innerHTML = ''; return; }
+  const next = items.find(it => it.date >= today);   // 다가오는 첫 행사는 당일에 펼쳐 둠
+  box.innerHTML = items.map((it, i) => {
+    const open = next && it === next && it.date === today;
+    const when = [it.dateLabel || it.date, it.time].filter(Boolean).join(' ') + (it.conductor ? ' · 인도: ' + it.conductor : '');
+    const badge = it.date === today ? '오늘' : it.date < today ? '지난 순서' : (it.badge || '특별 예배');
+    let body = it.note ? `<div class="sp-note">${esc(it.note)}</div>` : '';
+    arr(it.sections).forEach(sec => {
+      if (!sec) return;
+      if (sec.title) body += `<div class="sp-sec">${esc(sec.title)}${sec.sub ? '<small>' + esc(sec.sub) + '</small>' : ''}</div>`;
+      arr(sec.order).forEach(o => {
+        if (!o || !(o.name || o.detail)) return;
+        body += row(esc(o.name), spLink(o.name, esc(o.detail)), !!o.highlight);
+        if (o.text) body += `<div class="sp-text">${esc(o.text)}</div>`;
+      });
+    });
+    if (it.foot) body += `<div class="sp-note" style="border-bottom:none">${esc(it.foot)}</div>`;
+    return `<div class="sp-card${open ? ' open' : ''}" id="sp-${i}"><div class="sp-head" onclick="toggleSpecial(${i})">`
+      + `<div class="sp-h"><span class="sp-badge">${esc(badge)}</span><div class="sp-title">${esc(it.title)}</div><div class="sp-when">${nb(esc(when))}</div></div>`
+      + `<div class="sp-tog">${open ? '접기 ▴' : '순서 보기 ▾'}</div></div><div class="sp-body">${body}</div></div>`;
+  }).join('');
+}
+function toggleSpecial(i) {
+  const c = document.getElementById('sp-' + i);
+  if (!c) return;
+  const on = c.classList.toggle('open');
+  c.querySelector('.sp-tog').textContent = on ? '접기 ▴' : '순서 보기 ▾';
+}
+async function loadSpecial(archived) {
+  if (archived) { renderSpecial(null); return; }   // 지난 주보를 볼 때는 숨김
+  let sp = null;
+  try { sp = await fetchJson(DATA + 'special.json'); } catch (e) {}
+  try { renderSpecial(sp); } catch (e) { console.error('특별 순서 렌더 오류:', e); }
 }
 
 // ══════════════════════════════════════════════
