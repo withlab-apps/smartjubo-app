@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://jubo.withlab.org/sitemap.xml

@@ -25,6 +25,13 @@
   var seg = location.pathname.split('/').filter(Boolean)[0] || '';
   var id = /^[a-z0-9][a-z0-9-]{1,29}$/.test(seg) ? seg : '';
   window.CHURCH_ID = id;
+  // 첫 화면(/)으로 들어오면 마지막으로 본 교회를 바로 엶 (/?list 는 교회 선택 화면)
+  if (location.pathname === '/' && !location.search) {
+    try {
+      var last = localStorage.getItem('jubo_last');
+      if (last && /^[a-z0-9][a-z0-9-]{1,29}$/.test(last)) location.replace('/' + last + '/');
+    } catch(e) {}
+  }
   if (id && location.pathname === '/' + id) {
     try { history.replaceState(null, '', '/' + id + '/' + location.search + location.hash); } catch(e) {}
   }
@@ -616,6 +623,7 @@ details.g-sect[open] > summary .card-title::after { content:' ▴'; }
 #picker { display:none; min-height:100vh; padding:48px 18px calc(40px + env(safe-area-inset-bottom, 0px)); }
 .pk-title { font-family:'Noto Serif KR',serif; font-size:22px; font-weight:700; color:var(--accent); }
 .pk-sub { font-size:13px; color:var(--tg); margin:6px 0 22px; line-height:1.6; }
+.pk-search { width:100%; box-sizing:border-box; padding:12px 14px; margin-bottom:12px; font-size:16px; border:0.5px solid var(--bdr); border-radius:12px; background:var(--ww); color:var(--td); }
 .pk-item { display:block; background:var(--ww); border:0.5px solid var(--bdr); border-radius:12px; padding:14px 16px; margin-bottom:8px; text-decoration:none; color:var(--td); }
 .pk-item:active { background:rgba(26,53,102,0.06); }
 .pk-name { font-size:15px; font-weight:700; color:var(--accent); }
@@ -633,6 +641,7 @@ details.g-sect[open] > summary .card-title::after { content:' ▴'; }
 <div id="picker">
   <div class="pk-title">스마트주보</div>
   <div class="pk-sub">우리 교회를 눌러 주보를 여세요.<br>한 번 연 교회 주소는 홈 화면에 추가해 두면 편합니다.</div>
+  <input id="picker-q" class="pk-search" type="search" placeholder="교회 이름 검색" aria-label="교회 이름 검색" autocomplete="off">
   <div id="picker-list"></div>
 </div>
 
@@ -1135,6 +1144,7 @@ function applyConfig(c) {
   if (links.length) f += `<div class="f-links">${links.join('·')}</div>`;
   f += `<div class="f-small"><a href="/privacy.html?church=${esc(ID)}" target="_blank" rel="noopener">개인정보처리방침</a> · ${esc(appName)}</div>`;
   f += `<div class="f-small">개발문의 <a href="https://withlab.org/" target="_blank" rel="noopener">WITH LAB (withlab.org)</a></div>`;
+  f += '<div class="f-links"><a href="/?list">다른 교회 주보 보기</a></div>';
   document.getElementById('footer').innerHTML = f;
 
   // 온라인 헌금 안내 (설정에만 의존 · 주보 데이터와 무관)
@@ -1865,9 +1875,17 @@ async function showPicker() {
   const box = document.getElementById('picker-list');
   try {
     const list = arr(await fetchJson('/_data/index.json')).filter(c => c && /^[a-z0-9-]+$/.test(c.id || ''));
-    box.innerHTML = list.map(c =>
-      `<a class="pk-item" href="/${c.id}/"><div class="pk-name">${esc(c.name)}</div>${c.denomination ? `<div class="pk-den">${esc(c.denomination)}</div>` : ''}</a>`).join('')
-      || '<div class="pk-sub">등록된 교회가 없습니다.</div>';
+    const q = document.getElementById('picker-q');
+    const flat = v => String(v || '').replace(/\s/g, '').toLowerCase();
+    const draw = () => {
+      const k = flat(q.value);
+      const found = list.filter(c => !k || flat(c.name + (c.denomination || '') + c.id).includes(k));
+      box.innerHTML = found.map(c =>
+        `<a class="pk-item" href="/${c.id}/"><div class="pk-name">${esc(c.name)}</div>${c.denomination ? `<div class="pk-den">${esc(c.denomination)}</div>` : ''}</a>`).join('')
+        || `<div class="pk-sub">${list.length ? '찾는 교회가 없습니다.' : '등록된 교회가 없습니다.'}</div>`;
+    };
+    q.oninput = draw;
+    draw();
   } catch (e) {
     box.innerHTML = '<div class="pk-sub">교회 목록을 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.</div>';
   }
@@ -1887,6 +1905,7 @@ async function start() {
     showLoadError('교회 정보를 불러올 수 없습니다.', '인터넷 연결을 확인해 주세요.'); return;
   }
   applyConfig(cfg);
+  try { localStorage.setItem('jubo_last', ID); } catch(e) {}
 
   // 2) 최신 주보
   try {
