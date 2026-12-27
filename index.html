@@ -494,6 +494,15 @@ html.dark .sr-date { color:#a9bff0; } html.dark .sr-hit b { color:#a9bff0; }
 .archive-item-left { flex: 1; }
 .archive-date { font-size:calc(13px * var(--fs,1)); font-weight: 700; color: var(--navy); }
 .archive-sermon { font-size:calc(11.5px * var(--fs,1)); color: var(--tg); margin-top: 3px; }
+/* 지난 주보 목록의 부서 주보 바로가기 */
+.arch-dept-btn { margin-top:8px; padding:6px 12px; border:1px solid var(--navy); border-radius:14px; background:transparent; color:var(--navy); font-size:calc(12px * var(--fs,1)); font-weight:700; font-family:'Noto Sans KR',sans-serif; cursor:pointer; }
+.arch-dept-btn[aria-expanded="true"] { background:var(--navy); color:#fff; }
+.arch-dept-list { display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; }
+.arch-dept-list[hidden] { display:none; }
+.arch-dept-list button { padding:8px 13px; border:1px solid var(--bdr); border-radius:8px; background:var(--cream); color:var(--td); font-size:calc(12.5px * var(--fs,1)); font-family:'Noto Sans KR',sans-serif; cursor:pointer; }
+html.dark .arch-dept-btn { border-color:#8ea6d8; color:#8ea6d8; }
+html.dark .arch-dept-btn[aria-expanded="true"] { background:#8ea6d8; color:#141925; }
+html.dark .arch-dept-list button { background:#1f2535; }
 .archive-arrow { font-size:calc(16px * var(--fs,1)); color: var(--tg); }
 .archive-badge {
   font-size:calc(9px * var(--fs,1)); font-weight: 700; background: var(--gold);
@@ -2005,15 +2014,48 @@ async function loadArchiveList() {
   try {
     const list = arr(await fetchJson(DATA + 'archive/index.json')).filter(x => x && /^[\w.-]+\.json$/.test(x.file || ''));
     if (!list.length) throw new Error('비어있음');
+    // 부서 주보: 그 주일의 주간 주보 + 그 달의 월간 주보 (부서 탭에 보이는 것과 같은 기준)
+    let depts = [];
+    if (deptOn()) { try { depts = await getDeptList(); } catch (e) {} }
+    if (String(document.getElementById('archive-q').value || '').trim()) return;   // 그 사이 검색을 시작했으면 덮어쓰지 않음
+    const deptsFor = item => {
+      const key = String(item.file).replace('.json', '');
+      const weekly = depts.filter(e => e.period === 'week' && e.key === key);
+      const have = weekly.map(e => e.dept);
+      const monthly = depts.filter(e => e.period === 'month' && e.key === key.slice(0, 7) && have.indexOf(e.dept) < 0);
+      return weekly.concat(monthly).sort((x, y) => deptRank(x.dept) - deptRank(y.dept));
+    };
+    const deptHtml = item => {
+      const l = deptsFor(item);
+      if (!l.length) return '';
+      return `<button type="button" class="arch-dept-btn" aria-expanded="false">부서 주보 ${l.length} ▾</button><div class="arch-dept-list" hidden>`
+        + l.map(e => `<button type="button" data-dkey="${esc(e.key)}" data-dept="${esc(e.dept)}">${esc(e.dept)}${e.period === 'month' ? ' (월간)' : ''}</button>`).join('') + '</div>';
+    };
     listEl.innerHTML = list.map((item, i) => `
       <div class="archive-item" data-file="${esc(item.file)}">
         <div class="archive-item-left">
           <div class="archive-date">${esc(item.date)}${i === 0 ? '<span class="archive-badge">최근</span>' : ''}</div>
           <div class="archive-sermon">${esc(item.issue)} &nbsp;·&nbsp; ${esc(item.sermon)}</div>
+          ${deptHtml(item)}
         </div>
         <div class="archive-arrow">&#8250;</div>
       </div>`).join('');
-    listEl.querySelectorAll('.archive-item').forEach(n => n.addEventListener('click', () => loadArchiveJubo(n.dataset.file)));
+    listEl.querySelectorAll('.archive-item').forEach(n => n.addEventListener('click', ev => {
+      if (ev.target.closest('.arch-dept-list')) {
+        const b = ev.target.closest('button');
+        if (b) openDeptAt(b.dataset.dkey, b.dataset.dept);
+        return;
+      }
+      const t = ev.target.closest('.arch-dept-btn');
+      if (t) {
+        const box = t.nextElementSibling;
+        box.hidden = !box.hidden;
+        t.setAttribute('aria-expanded', String(!box.hidden));
+        t.textContent = t.textContent.replace(/[▾▴]/, box.hidden ? '▾' : '▴');
+        return;
+      }
+      loadArchiveJubo(n.dataset.file);
+    }));
   } catch(e) {
     listEl.innerHTML = '<div class="archive-empty">아직 보관된 지난 주보가 없습니다.</div>';
   }
