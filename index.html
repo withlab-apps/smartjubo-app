@@ -430,6 +430,9 @@ html.dark .sp-sec { background:rgba(255,255,255,0.07); }
 .sp-sec small { display:block; font-weight:500; color:var(--tm); font-size:calc(11px * var(--fs,1)); }
 .sp-text { font-size:calc(12px * var(--fs,1)); color:var(--tm); line-height:1.8; padding:8px 14px 10px; border-bottom:0.5px solid var(--bdr); background:rgba(184,150,62,0.06); white-space:pre-line; word-break:keep-all; }
 
+.archive-item.arch-sp { background:rgba(184,150,62,0.08); }
+.archive-badge.sp { background:var(--gold); color:var(--navy); }
+
 /* ── 접속 통계 (관리자용 · 주소 끝에 ?stats) ── */
 .st-wrap { padding: 4px 16px 22px; }
 .st-cards { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin:6px 0 14px; }
@@ -697,6 +700,17 @@ details.g-sect[open] > summary .card-title::after { content:' ▴'; }
       </div>
       <div class="archive-search"><input id="archive-q" type="search" placeholder="이름, 설교 제목, 광고 내용으로 지난 주보 찾기" autocomplete="off" oninput="onArchiveSearch()"></div>
       <div id="archive-list"></div>
+    </div>
+  </div>
+
+  <!-- 지난 특별 예배 순서 보기 -->
+  <div class="archive-overlay" id="sp-view-overlay" onclick="if(event.target===this)closePastSpecial()">
+    <div class="archive-sheet">
+      <div class="archive-header">
+        <h3 id="sp-view-title">지난 순서</h3>
+        <button class="archive-close" onclick="closePastSpecial()">X</button>
+      </div>
+      <div style="padding:12px 14px 22px" id="sp-view-body"></div>
     </div>
   </div>
 
@@ -1979,7 +1993,11 @@ async function runArchiveSearch() {
   const ql = q.toLowerCase(), qn = ql.replace(/\s+/g, '');
   const results = [];
   const deptIndex = deptOn() ? await getDeptIndex() : [];
-  index.concat(deptIndex).forEach(e => {
+  let spIndex = [];
+  try { spIndex = (await getPastSpecials()).map(specialSearchEntry); } catch (e) {}
+  // 특별 순서는 제목으로도 찾을 수 있게 맨 앞에 제목 줄을 둠
+  spIndex.forEach(e => e.items.unshift(['예배', e.title]));
+  index.concat(deptIndex, spIndex).forEach(e => {
     const hits = [];
     arr(e.items).forEach(it => {
       if (!Array.isArray(it) || hits.length >= 3) return;
@@ -1998,14 +2016,16 @@ async function runArchiveSearch() {
   });
   if (!results.length) { listEl.innerHTML = `<div class="sr-hint">"${esc(q)}"이(가) 들어간 주보가 없습니다</div>`; return; }
   // 날짜 최신순. 같은 주일이면 장년 주보 먼저, 그다음 부서 주보
-  const rk = e => e.dept ? String(e.key) : String(e.file).replace('.json', '');
+  const rk = e => (e.dept || e.sp !== undefined) ? String(e.key) : String(e.file).replace('.json', '');
   results.sort((x, y) => rk(y.e).slice(0, 10).localeCompare(rk(x.e).slice(0, 10)) || (x.e.dept ? 1 : 0) - (y.e.dept ? 1 : 0));
-  listEl.innerHTML = `<div class="sr-hint">${results.length}개 주보에서 찾음</div>` + results.map(({ e, hits }) => e.dept
+  listEl.innerHTML = `<div class="sr-hint">${results.length}개 주보에서 찾음</div>` + results.map(({ e, hits }) => e.sp !== undefined
+    ? `<div class="sr-item" data-sp="${e.sp}"><div class="sr-date">${esc(e.date)}<small>${esc(e.title)}</small></div>${hits.join('')}</div>`
+    : e.dept
     ? `<div class="sr-item" data-dkey="${esc(e.key)}" data-dept="${esc(e.dept)}" data-period="${esc(e.period || 'week')}"><div class="sr-date">${esc(e.date)}<small>${esc(e.dept)} 주보</small></div>${hits.join('')}</div>`
     : `<div class="sr-item" data-file="${esc(e.file)}"><div class="sr-date">${esc(e.date)}${e.season ? `<small>${esc(e.season)}</small>` : ''}</div>`
     + (e.sermon ? `<div class="sr-hit"><b>말씀</b>${esc(e.sermon)}</div>` : '') + hits.join('') + '</div>').join('');
   listEl.querySelectorAll('.sr-item').forEach(n => n.addEventListener('click', () =>
-    n.dataset.dept ? openDeptAt(n.dataset.dkey, n.dataset.dept, n.dataset.period) : loadArchiveJubo(n.dataset.file)));
+    n.dataset.sp !== undefined ? openPastSpecial(Number(n.dataset.sp)) : n.dataset.dept ? openDeptAt(n.dataset.dkey, n.dataset.dept, n.dataset.period) : loadArchiveJubo(n.dataset.file)));
 }
 
 async function loadArchiveList() {
@@ -2017,6 +2037,8 @@ async function loadArchiveList() {
     // 부서 주보: 그 주일의 주간 주보 + 그 달의 월간 주보 (부서 탭에 보이는 것과 같은 기준)
     let depts = [];
     if (deptOn()) { try { depts = await getDeptList(); } catch (e) {} }
+    let specials = [];
+    try { specials = await getPastSpecials(); } catch (e) {}
     if (String(document.getElementById('archive-q').value || '').trim()) return;   // 그 사이 검색을 시작했으면 덮어쓰지 않음
     const deptsFor = item => {
       const key = String(item.file).replace('.json', '');
@@ -2031,7 +2053,7 @@ async function loadArchiveList() {
       return `<button type="button" class="arch-dept-btn" aria-expanded="false">부서 주보 ${l.length} ▾</button><div class="arch-dept-list" hidden>`
         + l.map(e => `<button type="button" data-dkey="${esc(e.key)}" data-dept="${esc(e.dept)}">${esc(e.dept)}${e.period === 'month' ? ' (월간)' : ''}</button>`).join('') + '</div>';
     };
-    listEl.innerHTML = list.map((item, i) => `
+    const juboRow = (item, i) => `
       <div class="archive-item" data-file="${esc(item.file)}">
         <div class="archive-item-left">
           <div class="archive-date">${esc(item.date)}${i === 0 ? '<span class="archive-badge">최근</span>' : ''}</div>
@@ -2039,8 +2061,22 @@ async function loadArchiveList() {
           ${deptHtml(item)}
         </div>
         <div class="archive-arrow">&#8250;</div>
-      </div>`).join('');
+      </div>`;
+    const spRow = (it, i) => `
+      <div class="archive-item arch-sp" data-sp="${i}">
+        <div class="archive-item-left">
+          <div class="archive-date">${esc(specialWhenFull(it))}<span class="archive-badge sp">${esc(it.badge || '특별 예배')}</span></div>
+          <div class="archive-sermon">${esc(it.title)}${it.conductor ? ' &nbsp;·&nbsp; 인도: ' + nb(esc(it.conductor)) : ''}</div>
+        </div>
+        <div class="archive-arrow">&#8250;</div>
+      </div>`;
+    // 주보와 특별 순서를 날짜순(최신 먼저)으로 섞음. 같은 날이면 주보가 위
+    const rows = list.map((item, i) => ({ k: String(item.file).replace('.json', '').slice(0, 10), o: 0, h: juboRow(item, i) }))
+      .concat(specials.map((it, i) => ({ k: it.date, o: 1, h: spRow(it, i) })));
+    rows.sort((x, y) => y.k.localeCompare(x.k) || x.o - y.o);
+    listEl.innerHTML = rows.map(r => r.h).join('');
     listEl.querySelectorAll('.archive-item').forEach(n => n.addEventListener('click', ev => {
+      if (n.dataset.sp !== undefined) { openPastSpecial(Number(n.dataset.sp)); return; }
       if (ev.target.closest('.arch-dept-list')) {
         const b = ev.target.closest('button');
         if (b) openDeptAt(b.dataset.dkey, b.dataset.dept);
@@ -2192,6 +2228,20 @@ function spLink(name, detail) {
   if (/찬송|^찬양$/.test(n) && /\d+\s*장/.test(String(detail || ''))) return linkHymn(detail);
   return linkByName(n, detail);
 }
+function specialBody(it) {
+  let body = it.note ? `<div class="sp-note">${esc(it.note)}</div>` : '';
+  arr(it.sections).forEach(sec => {
+    if (!sec) return;
+    if (sec.title) body += `<div class="sp-sec">${esc(sec.title)}${sec.sub ? '<small>' + esc(sec.sub) + '</small>' : ''}</div>`;
+    arr(sec.order).forEach(o => {
+      if (!o || !(o.name || o.detail)) return;
+      body += row(esc(o.name), spLink(o.name, esc(o.detail)), !!o.highlight);
+      if (o.text) body += `<div class="sp-text">${esc(o.text)}</div>`;
+    });
+  });
+  if (it.foot) body += `<div class="sp-note" style="border-bottom:none">${esc(it.foot)}</div>`;
+  return body;
+}
 function renderSpecial(sp) {
   const box = document.getElementById('special-cards');
   if (!box) return;
@@ -2205,17 +2255,7 @@ function renderSpecial(sp) {
     const open = next && it === next && it.date === today;
     const when = [it.dateLabel || it.date, it.time].filter(Boolean).join(' ') + (it.conductor ? ' · 인도: ' + it.conductor : '');
     const badge = it.date === today ? '오늘' : it.date < today ? '지난 순서' : (it.badge || '특별 예배');
-    let body = it.note ? `<div class="sp-note">${esc(it.note)}</div>` : '';
-    arr(it.sections).forEach(sec => {
-      if (!sec) return;
-      if (sec.title) body += `<div class="sp-sec">${esc(sec.title)}${sec.sub ? '<small>' + esc(sec.sub) + '</small>' : ''}</div>`;
-      arr(sec.order).forEach(o => {
-        if (!o || !(o.name || o.detail)) return;
-        body += row(esc(o.name), spLink(o.name, esc(o.detail)), !!o.highlight);
-        if (o.text) body += `<div class="sp-text">${esc(o.text)}</div>`;
-      });
-    });
-    if (it.foot) body += `<div class="sp-note" style="border-bottom:none">${esc(it.foot)}</div>`;
+    const body = specialBody(it);
     return `<div class="sp-card${open ? ' open' : ''}" id="sp-${i}"><div class="sp-head" onclick="toggleSpecial(${i})">`
       + `<div class="sp-h"><span class="sp-badge">${esc(badge)}</span><div class="sp-title">${esc(it.title)}</div><div class="sp-when">${nb(esc(when))}</div></div>`
       + `<div class="sp-tog">${open ? '접기 ▴' : '순서 보기 ▾'}</div></div><div class="sp-body">${body}</div></div>`;
@@ -2227,6 +2267,53 @@ function toggleSpecial(i) {
   const on = c.classList.toggle('open');
   c.querySelector('.sp-tog').textContent = on ? '접기 ▴' : '순서 보기 ▾';
 }
+// ── 지난 특별 예배 순서 (날짜가 지나 카드에서 내려간 것) — "지난 주보" 목록과 검색에 함께 나옵니다 ──
+//  special.json 에 남아 있는 지난 것 + archive/special-all.json (보관본) 을 합쳐서 씁니다.
+let pastSpecials = null;
+async function getPastSpecials() {
+  if (pastSpecials) return pastSpecials;
+  const today = todayKST(), seen = {}, out = [];
+  const add = (d) => arr(d && d.items).forEach(it => {
+    if (!it || !it.title || !/^\d{4}-\d{2}-\d{2}$/.test(it.date || '')) return;
+    if (today <= String(it.showUntil || it.date)) return;          // 아직 카드로 보이는 것은 제외
+    const k = it.date + '|' + String(it.title).replace(/\s+/g, '');
+    if (seen[k]) return;
+    seen[k] = true; out.push(it);
+  });
+  const got = await Promise.all(['special.json', 'archive/special-all.json'].map(f => fetchJson(DATA + f).catch(() => null)));
+  got.forEach(add);
+  out.sort((a, b) => String(b.date + (b.sort || '')).localeCompare(String(a.date + (a.sort || ''))));
+  pastSpecials = out;
+  return out;
+}
+function specialWhen(it) {
+  return [it.dateLabel || it.date, it.time].filter(Boolean).join(' ');
+}
+function specialWhenFull(it) {   // 목록·검색용: 연도까지 — "2026. 12. 24 (목) 오후 7:30"
+  const d = new Date(it.date + 'T00:00:00Z');
+  return `${d.getUTCFullYear()}. ${d.getUTCMonth() + 1}. ${d.getUTCDate()} (${'일월화수목금토'[d.getUTCDay()]})` + (it.time ? ' ' + it.time : '');
+}
+function openPastSpecial(i) {
+  const it = arr(pastSpecials)[i];
+  if (!it) return;
+  document.getElementById('sp-view-title').textContent = it.title;
+  document.getElementById('sp-view-body').innerHTML =
+    `<div class="sp-card open" style="margin:0 0 4px"><div class="sp-head" style="cursor:default"><div class="sp-h"><span class="sp-badge">${esc(it.date.slice(0, 4))}년 · 지난 순서</span>`
+    + `<div class="sp-title">${esc(it.title)}</div><div class="sp-when">${nb(esc(specialWhen(it) + (it.conductor ? ' · 인도: ' + it.conductor : '')))}</div></div></div>`
+    + `<div class="sp-body">${specialBody(it)}</div></div>`;
+  const ov = document.getElementById('sp-view-overlay');
+  ov.classList.add('show');
+  ov.querySelector('.archive-sheet').scrollTop = 0;
+}
+function closePastSpecial() { document.getElementById('sp-view-overlay').classList.remove('show'); }
+function specialSearchEntry(it, i) {
+  const items = [];
+  arr(it.sections).forEach(sec => arr(sec && sec.order).forEach(o => {
+    if (o && (o.name || o.detail)) items.push([String(o.name || '').replace(/^\*/, ''), [o.detail, o.text].filter(Boolean).join(' ')]);
+  }));
+  return { sp: i, key: it.date, date: specialWhenFull(it), title: it.title, items };
+}
+
 async function loadSpecial(archived) {
   if (archived) { renderSpecial(null); return; }   // 지난 주보를 볼 때는 숨김
   let sp = null;
