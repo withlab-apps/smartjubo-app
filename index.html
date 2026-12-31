@@ -961,24 +961,6 @@ function linkCreed(txt) {
   if (/사도신경/.test(t)) return t.replace('사도신경', searchLink('사도신경', q));
   return t;
 }
-// 찬양대 곡목: 줄·'/'로 나눈 칸마다 찬양대 이름·번호를 뺀 나머지를 곡목으로 보고 검색
-// 지금처럼 "1.믿음찬양대"만 있으면 링크 없음. 「곡명」·"곡명" 따옴표가 있으면 그 안을 곡목으로.
-function linkChoir(txt) {
-  const t = String(txt || '');
-  return t.split(/(\n|\s\/\s)/).map(seg => {
-    if (seg === '\n' || /^\s\/\s$/.test(seg)) return seg;
-    let title = '';
-    const qm = seg.match(/[「『“]([^」』”]+)[」』”]|&quot;(.+?)&quot;|&#39;(.+?)&#39;/);
-    if (qm) title = (qm[1] || qm[2] || qm[3] || '').trim();
-    else {
-      title = seg.replace(/^\s*(?:\d+|[ⅠⅡⅢⅣⅤⅥ])\s*[.)]\s*/, '')
-        .replace(/\(?[^\s()]*찬양대\)?/g, '').replace(/[:·,\-–]+/g, ' ').trim();
-      if (/^(다같이|오르간|피아노|반주|지휘|찬양팀)?$/.test(title)) title = '';
-    }
-    if (title.length < 2 || seg.indexOf(title) < 0) return seg;
-    return seg.replace(title, searchLink(title, unesc(title) + ' 찬양'));
-  }).join('');
-}
 // 성시교독: 본문은 싣지 않고, "새찬송가 교독문 N번" 검색으로만 연결 (휴대폰이 '116번'만 따로 검색하지 않도록)
 function linkResponsive(txt) {
   const t = String(txt || '');
@@ -993,7 +975,7 @@ function linkByName(name, detail) {
   const n = String(name || '');
   if (/성경|봉독/.test(n)) return linkScripture(detail);
   if (/교독/.test(n)) return linkResponsive(detail);
-  if (/찬양대/.test(n)) return linkChoir(detail);
+  if (/찬양대/.test(n)) return detail || '';   // 찬양대 곡은 찬송가 그대로가 아니라 편곡·성가곡이므로 검색으로 잇지 않음
   if (/찬송/.test(n)) return linkHymn(detail);
   if (/신앙고백|사도신경/.test(n) || /^사도신경/.test(String(detail || ''))) return linkCreed(detail);
   return detail || '';
