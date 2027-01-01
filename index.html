@@ -991,6 +991,24 @@ function linkByName(name, detail) {
   return detail || '';
 }
 
+// 설교 영상이 확인된 주일만 제목을 눌러 바로 재생 (videos.json: {"2026-12-27": "영상ID"})
+let videoTurn = 0;
+async function linkSermonVideo(date) {
+  const turn = ++videoTurn;
+  let map = null;
+  try { map = await fetchJson(DATA + 'videos.json'); } catch (e) { return; }
+  const id = String((map || {})[dateKey(date)] || '');
+  if (turn !== videoTurn || !/^[\w-]{11}$/.test(id)) return;   // 그 사이 다른 주보로 넘어갔으면 그만
+  const box = document.getElementById('sermon-title');
+  const a = document.createElement('a');
+  a.href = 'https://www.youtube.com/watch?v=' + id;
+  a.target = '_blank'; a.rel = 'noopener';
+  a.style.color = 'inherit';
+  a.textContent = box.textContent + ' ▶';
+  box.textContent = '';
+  box.appendChild(a);
+}
+
 // 예배 칸을 누르면 해당 예배 순서 카드로 이동
 function goOrder(id) {
   const el = document.getElementById(id);
@@ -1333,6 +1351,7 @@ function render(d) {
     const same = svcList.filter(x => x.s && x.s.sermonTitle && x.s.sermonTitle === main.sermonTitle).map(x => x.c.label);
     el('sermon-badge').textContent = '이번 주 말씀' + (same.length ? ' (' + joinServiceLabels(same) + ')' : '');
     el('sermon-title').textContent = String(main.sermonTitle).replace(/"/g, '');
+    linkSermonVideo((d.meta || {}).date);
     el('sermon-ref').innerHTML = linkPassage(esc(main.scripture), main.scripture);
     let p = String(main.preacher || '').trim();
     if (p === '담임목사' && CFG.pastor) p = CFG.pastor + ' 담임목사';
@@ -2086,29 +2105,12 @@ async function loadArchiveList() {
     listEl.innerHTML = '<div class="archive-empty">아직 보관된 지난 주보가 없습니다.</div>';
   }
 }
-// 지난 주보에서만: 설교 제목을 누르면 교회 유튜브 채널에서 그 설교를 찾아 줌 (config.youtubeChannel)
-// 이번 주 화면에는 걸지 않음 (예배 중 소리가 나지 않도록). 누르면 한 번 더 확인
-function linkSermonVideo() {
-  const box = document.getElementById('sermon-title');
-  const title = box.textContent.trim();
-  const ch = String(CFG.youtubeChannel || '').replace(/\/+$/, '');
-  if (!title || !/^https:\/\/(www\.)?youtube\.com\/(channel\/|c\/|@)/.test(ch)) return;
-  const a = document.createElement('a');
-  a.href = ch + '/search?query=' + encodeURIComponent(title);
-  a.target = '_blank'; a.rel = 'noopener';
-  a.style.color = 'inherit';
-  a.textContent = title + ' ▶';
-  a.addEventListener('click', e => { if (!confirm('유튜브 영상으로 이동합니다. 소리가 날 수 있으니 예배 중에는 취소해 주세요.')) e.preventDefault(); });
-  box.textContent = '';
-  box.appendChild(a);
-}
 async function loadArchiveJubo(file) {
   closeArchive();
   try {
     const d = await fetchJson(DATA + 'archive/' + file);
     render(d);
     isViewingArchive = true;
-    linkSermonVideo();
     loadGroupFor(d, true);
     loadDeptFor(d, true);
     loadSpecial(true);
