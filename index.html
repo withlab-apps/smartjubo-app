@@ -2086,12 +2086,29 @@ async function loadArchiveList() {
     listEl.innerHTML = '<div class="archive-empty">아직 보관된 지난 주보가 없습니다.</div>';
   }
 }
+// 지난 주보에서만: 설교 제목을 누르면 교회 유튜브 채널에서 그 설교를 찾아 줌 (config.youtubeChannel)
+// 이번 주 화면에는 걸지 않음 (예배 중 소리가 나지 않도록). 누르면 한 번 더 확인
+function linkSermonVideo() {
+  const box = document.getElementById('sermon-title');
+  const title = box.textContent.trim();
+  const ch = String(CFG.youtubeChannel || '').replace(/\/+$/, '');
+  if (!title || !/^https:\/\/(www\.)?youtube\.com\/(channel\/|c\/|@)/.test(ch)) return;
+  const a = document.createElement('a');
+  a.href = ch + '/search?query=' + encodeURIComponent(title);
+  a.target = '_blank'; a.rel = 'noopener';
+  a.style.color = 'inherit';
+  a.textContent = title + ' ▶';
+  a.addEventListener('click', e => { if (!confirm('유튜브 영상으로 이동합니다. 소리가 날 수 있으니 예배 중에는 취소해 주세요.')) e.preventDefault(); });
+  box.textContent = '';
+  box.appendChild(a);
+}
 async function loadArchiveJubo(file) {
   closeArchive();
   try {
     const d = await fetchJson(DATA + 'archive/' + file);
     render(d);
     isViewingArchive = true;
+    linkSermonVideo();
     loadGroupFor(d, true);
     loadDeptFor(d, true);
     loadSpecial(true);
