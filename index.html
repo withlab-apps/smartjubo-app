@@ -1009,6 +1009,27 @@ async function linkSermonVideo(date) {
   box.appendChild(a);
 }
 
+// 찬양대 이름을 누르면 그 주일 찬양 영상 재생 (choirs.json: {"2026-12-27": {"믿음찬양대": "영상ID"}})
+let choirTurn = 0;
+async function linkChoirVideos(date) {
+  const turn = ++choirTurn;
+  let map = null;
+  try { map = await fetchJson(DATA + 'choirs.json'); } catch (e) { return; }
+  const day = (map || {})[dateKey(date)];
+  if (turn !== choirTurn || !day) return;
+  document.querySelectorAll('#service-cards .card').forEach(card => {
+    if (card.id === 'svc-pm') return;   // 오후예배 찬양을 오전 영상으로 잇지 않음
+    card.querySelectorAll('.row').forEach(r => {
+      const name = r.querySelector('.rl'), detail = r.querySelector('.rd');
+      if (!name || !detail || !/찬양/.test(name.textContent)) return;
+      detail.innerHTML = detail.innerHTML.replace(/[가-힣]+찬양대/g, choir => {
+        const id = String(day[choir] || '');
+        return /^[\w-]{11}$/.test(id) ? `<a href="https://www.youtube.com/watch?v=${id}" target="_blank" rel="noopener">${choir} ▶</a>` : choir;
+      });
+    });
+  });
+}
+
 // 예배 칸을 누르면 해당 예배 순서 카드로 이동
 function goOrder(id) {
   const el = document.getElementById(id);
@@ -1387,6 +1408,7 @@ function render(d) {
       html += `<div class="card" id="wk-${esc(c.key)}"><div class="card-head ${wi++ === 0 ? 'soft2' : 'soft3'}"><div class="card-title">${esc(c.label)}</div></div>${rows.join('')}</div>`;
     });
     el('service-cards').innerHTML = html;
+    linkChoirVideos((d.meta || {}).date);
   });
 
   // ── S2: 교회생활 ──
