@@ -1009,16 +1009,25 @@ async function linkSermonVideo(date) {
   box.appendChild(a);
 }
 
+// 주중 모임의 "1월 6일" → 주보 날짜의 연도를 붙여 "2027-01-06" (연말 주보의 1월은 다음 해)
+function weekdayKey(text, juboDate) {
+  const base = dateKey(juboDate), m = String(text || '').match(/(\d{1,2})\s*월\s*(\d{1,2})\s*일/);
+  if (!base || !m) return dateKey(text);
+  let year = Number(base.slice(0, 4));
+  if (Number(m[1]) < Number(base.slice(5, 7))) year++;
+  return year + '-' + m[1].padStart(2, '0') + '-' + m[2].padStart(2, '0');
+}
 // 찬양대 이름을 누르면 그 주일 찬양 영상 재생 (choirs.json: {"2026-12-27": {"믿음찬양대": "영상ID"}})
 let choirTurn = 0;
 async function linkChoirVideos(date) {
   const turn = ++choirTurn;
   let map = null;
   try { map = await fetchJson(DATA + 'choirs.json'); } catch (e) { return; }
-  const day = (map || {})[dateKey(date)];
-  if (turn !== choirTurn || !day) return;
+  if (turn !== choirTurn || !map) return;
   document.querySelectorAll('#service-cards .card').forEach(card => {
     if (card.id === 'svc-pm') return;   // 오후예배 찬양을 오전 영상으로 잇지 않음
+    const day = map[card.dataset.day || dateKey(date)];   // 주중 모임은 그 요일 날짜
+    if (!day) return;
     card.querySelectorAll('.row').forEach(r => {
       const name = r.querySelector('.rl'), detail = r.querySelector('.rd');
       if (!name || !detail || !/찬양/.test(name.textContent)) return;
@@ -1405,7 +1414,7 @@ function render(d) {
       if (w.conductor) rows.push(row('인도', esc(w.conductor)));
       arr(w.rows).forEach(r => { if (r && r.label && r.value) rows.push(row(esc(r.label), linkByName(r.label, esc(r.value)))); });
       if (!rows.length) return;
-      html += `<div class="card" id="wk-${esc(c.key)}"><div class="card-head ${wi++ === 0 ? 'soft2' : 'soft3'}"><div class="card-title">${esc(c.label)}</div></div>${rows.join('')}</div>`;
+      html += `<div class="card" id="wk-${esc(c.key)}" data-day="${weekdayKey(w.date, (d.meta || {}).date) || 'none'}"><div class="card-head ${wi++ === 0 ? 'soft2' : 'soft3'}"><div class="card-title">${esc(c.label)}</div></div>${rows.join('')}</div>`;
     });
     el('service-cards').innerHTML = html;
     linkChoirVideos((d.meta || {}).date);
