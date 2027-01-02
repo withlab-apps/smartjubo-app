@@ -430,8 +430,28 @@ html.dark .sp-sec { background:rgba(255,255,255,0.07); }
 .sp-sec small { display:block; font-weight:500; color:var(--tm); font-size:calc(11px * var(--fs,1)); }
 .sp-text { font-size:calc(12px * var(--fs,1)); color:var(--tm); line-height:1.8; padding:8px 14px 10px; border-bottom:0.5px solid var(--bdr); background:rgba(184,150,62,0.06); white-space:pre-line; word-break:keep-all; }
 
-.archive-item.arch-sp { background:rgba(184,150,62,0.08); }
-.archive-badge.sp { background:var(--gold); color:var(--navy); }
+/* 지난 주보 목록: 주일예배(남색) · 특별예배(금색) · 부서 주보(초록) 구분 */
+.archive-item.arch-sun { border-left:5px solid var(--navy); }
+.archive-item.arch-sp { border-left:5px solid var(--gold); background:rgba(184,150,62,0.13); }
+.archive-type { display:inline-block; font-size:calc(11px * var(--fs,1)); font-weight:800; padding:2px 9px; border-radius:6px; margin:0 0 5px; }
+.archive-type.sun { background:var(--navy); color:#fff; }
+.archive-type.sp { background:var(--gold); color:var(--navy); }
+.archive-type.dept { background:#1f7a5c; color:#fff; }
+html.dark .archive-item.arch-sun { border-left-color:#8ea6d8; }
+html.dark .archive-type.sun { background:#8ea6d8; color:#141925; }
+.arch-filter { display:flex; flex-wrap:wrap; gap:7px; padding:10px 18px; border-bottom:0.5px solid var(--bdr); }
+.arch-filter[hidden] { display:none; }
+.arch-filter button { --c:var(--navy); --t:#fff; padding:6px 13px; border:1.5px solid var(--c); border-radius:18px; background:transparent; color:var(--td); font-size:calc(12.5px * var(--fs,1)); font-weight:700; font-family:'Noto Sans KR',sans-serif; cursor:pointer; }
+.arch-filter button[data-f="sp"] { --c:var(--gold); --t:#1a3566; }
+.arch-filter button[data-f="dept"] { --c:#1f7a5c; }
+.arch-filter button[aria-pressed="true"] { background:var(--c); color:var(--t); }
+html.dark .arch-filter button[data-f="all"], html.dark .arch-filter button[data-f="sun"] { --c:#8ea6d8; --t:#141925; }
+#archive-list[data-filter="sun"] .arch-sp, #archive-list[data-filter="sun"] .arch-dept,
+#archive-list[data-filter="sp"] .arch-sun,
+#archive-list[data-filter="dept"] .arch-sp, #archive-list[data-filter="dept"] .arch-sun:not(.has-dept),
+#archive-list[data-filter="dept"] .archive-type.sun, #archive-list[data-filter="dept"] .archive-sermon, #archive-list[data-filter="dept"] .arch-dept-btn { display:none; }
+#archive-list[data-filter="dept"] .arch-sun { border-left-color:#1f7a5c; }
+#archive-list[data-filter="dept"] .arch-dept-list[hidden] { display:flex; }
 
 /* ── 접속 통계 (관리자용 · 주소 끝에 ?stats) ── */
 .st-wrap { padding: 4px 16px 22px; }
@@ -498,13 +518,13 @@ html.dark .sr-date { color:#a9bff0; } html.dark .sr-hit b { color:#a9bff0; }
 .archive-date { font-size:calc(13px * var(--fs,1)); font-weight: 700; color: var(--navy); }
 .archive-sermon { font-size:calc(11.5px * var(--fs,1)); color: var(--tg); margin-top: 3px; }
 /* 지난 주보 목록의 부서 주보 바로가기 */
-.arch-dept-btn { margin-top:8px; padding:6px 12px; border:1px solid var(--navy); border-radius:14px; background:transparent; color:var(--navy); font-size:calc(12px * var(--fs,1)); font-weight:700; font-family:'Noto Sans KR',sans-serif; cursor:pointer; }
-.arch-dept-btn[aria-expanded="true"] { background:var(--navy); color:#fff; }
+.arch-dept-btn { margin-top:8px; padding:6px 12px; border:1.5px solid #1f7a5c; border-radius:14px; background:rgba(31,122,92,0.09); color:#1f7a5c; font-size:calc(12px * var(--fs,1)); font-weight:700; font-family:'Noto Sans KR',sans-serif; cursor:pointer; }
+.arch-dept-btn[aria-expanded="true"] { background:#1f7a5c; color:#fff; }
 .arch-dept-list { display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; }
 .arch-dept-list[hidden] { display:none; }
 .arch-dept-list button { padding:8px 13px; border:1px solid var(--bdr); border-radius:8px; background:var(--cream); color:var(--td); font-size:calc(12.5px * var(--fs,1)); font-family:'Noto Sans KR',sans-serif; cursor:pointer; }
-html.dark .arch-dept-btn { border-color:#8ea6d8; color:#8ea6d8; }
-html.dark .arch-dept-btn[aria-expanded="true"] { background:#8ea6d8; color:#141925; }
+html.dark .arch-dept-btn { border-color:#5fc4a0; color:#5fc4a0; }
+html.dark .arch-dept-btn[aria-expanded="true"] { background:#5fc4a0; color:#141925; }
 html.dark .arch-dept-list button { background:#1f2535; }
 .archive-arrow { font-size:calc(16px * var(--fs,1)); color: var(--tg); }
 .archive-badge {
@@ -699,6 +719,12 @@ details.g-sect[open] > summary .card-title::after { content:' ▴'; }
         <button class="archive-close" onclick="closeArchive()">X</button>
       </div>
       <div class="archive-search"><input id="archive-q" type="search" placeholder="이름, 설교 제목, 광고 내용으로 지난 주보 찾기" autocomplete="off" oninput="onArchiveSearch()"></div>
+      <div class="arch-filter" id="arch-filter" hidden>
+        <button type="button" data-f="all" onclick="setArchiveFilter('all')">전체</button>
+        <button type="button" data-f="sun" onclick="setArchiveFilter('sun')">주일예배</button>
+        <button type="button" data-f="sp" onclick="setArchiveFilter('sp')">특별예배</button>
+        <button type="button" data-f="dept" onclick="setArchiveFilter('dept')">부서 주보</button>
+      </div>
       <div id="archive-list"></div>
     </div>
   </div>
@@ -956,6 +982,8 @@ function linkPassage(escaped, raw) {
 function unesc(s) {
   return String(s).replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 }
+// 호수에 '권'·'호'가 빠진 채 올라온 경우(예: "121 1") "121권 1호"로 보여 줌
+function juboNo(t) { return String(t || '').trim().replace(/^(\d+)(?:\s*권)?\s+(\d+)$/, '$1권 $2호'); }
 function searchLink(shown, query) {
   return `<a href="https://www.google.com/search?q=${encodeURIComponent(query)}" target="_blank" rel="noopener">${shown}</a>`;
 }
@@ -1360,7 +1388,7 @@ function render(d) {
 
   // ── 머리 ──
   safe(() => {
-    el('jubo-no').textContent = ('주일예배순서 ' + (m.volume || '') + ' ' + (m.issue || '')).trim();
+    el('jubo-no').textContent = ('주일예배순서 ' + juboNo((m.volume || '') + ' ' + (m.issue || ''))).trim();
     el('jubo-date').textContent = [m.date ? m.date + ' (주일)' : '', m.season || ''].filter(Boolean).join(' · ');
   });
 
@@ -2007,7 +2035,12 @@ async function loadCurrentJubo() {
 async function openArchive() {
   document.getElementById('archive-overlay').classList.add('show');
   const qEl = document.getElementById('archive-q'); if (qEl) qEl.value = '';
+  setArchiveFilter('all');
   await loadArchiveList();
+}
+function setArchiveFilter(f) {
+  document.getElementById('archive-list').dataset.filter = f;
+  document.querySelectorAll('#arch-filter button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.f === f)));
 }
 function closeArchive() { document.getElementById('archive-overlay').classList.remove('show'); }
 function closeArchiveIfBg(e) { if (e.target === document.getElementById('archive-overlay')) closeArchive(); }
@@ -2027,6 +2060,8 @@ async function runArchiveSearch() {
   const q = String(document.getElementById('archive-q').value || '').trim();
   const listEl = document.getElementById('archive-list');
   if (!q) { loadArchiveList(); return; }
+  document.getElementById('arch-filter').hidden = true;
+  setArchiveFilter('all');
   if (q.length < 2) { listEl.innerHTML = '<div class="sr-hint">두 글자 이상 입력하세요</div>'; return; }
   let index;
   try { index = await getSearchIndex(); } catch (e) { listEl.innerHTML = '<div class="sr-hint">검색 자료를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.</div>'; return; }
@@ -2059,10 +2094,10 @@ async function runArchiveSearch() {
   const rk = e => (e.dept || e.sp !== undefined) ? String(e.key) : String(e.file).replace('.json', '');
   results.sort((x, y) => rk(y.e).slice(0, 10).localeCompare(rk(x.e).slice(0, 10)) || (x.e.dept ? 1 : 0) - (y.e.dept ? 1 : 0));
   listEl.innerHTML = `<div class="sr-hint">${results.length}개 주보에서 찾음</div>` + results.map(({ e, hits }) => e.sp !== undefined
-    ? `<div class="sr-item" data-sp="${e.sp}"><div class="sr-date">${esc(e.date)}<small>${esc(e.title)}</small></div>${hits.join('')}</div>`
+    ? `<div class="sr-item" data-sp="${e.sp}"><span class="archive-type sp">특별예배</span><div class="sr-date">${esc(e.date)}<small>${esc(e.title)}</small></div>${hits.join('')}</div>`
     : e.dept
-    ? `<div class="sr-item" data-dkey="${esc(e.key)}" data-dept="${esc(e.dept)}" data-period="${esc(e.period || 'week')}"><div class="sr-date">${esc(e.date)}<small>${esc(e.dept)} 주보</small></div>${hits.join('')}</div>`
-    : `<div class="sr-item" data-file="${esc(e.file)}"><div class="sr-date">${esc(e.date)}${e.season ? `<small>${esc(e.season)}</small>` : ''}</div>`
+    ? `<div class="sr-item" data-dkey="${esc(e.key)}" data-dept="${esc(e.dept)}" data-period="${esc(e.period || 'week')}"><span class="archive-type dept">부서 주보</span><div class="sr-date">${esc(e.date)}<small>${esc(e.dept)} 주보</small></div>${hits.join('')}</div>`
+    : `<div class="sr-item" data-file="${esc(e.file)}"><span class="archive-type sun">주일예배</span><div class="sr-date">${esc(e.date)}${e.season ? `<small>${esc(e.season)}</small>` : ''}</div>`
     + (e.sermon ? `<div class="sr-hit"><b>말씀</b>${esc(e.sermon)}</div>` : '') + hits.join('') + '</div>').join('');
   listEl.querySelectorAll('.sr-item').forEach(n => n.addEventListener('click', () =>
     n.dataset.sp !== undefined ? openPastSpecial(Number(n.dataset.sp)) : n.dataset.dept ? openDeptAt(n.dataset.dkey, n.dataset.dept, n.dataset.period) : loadArchiveJubo(n.dataset.file)));
@@ -2090,14 +2125,15 @@ async function loadArchiveList() {
     const deptHtml = item => {
       const l = deptsFor(item);
       if (!l.length) return '';
-      return `<button type="button" class="arch-dept-btn" aria-expanded="false">부서 주보 ${l.length} ▾</button><div class="arch-dept-list" hidden>`
-        + l.map(e => `<button type="button" data-dkey="${esc(e.key)}" data-dept="${esc(e.dept)}">${esc(e.dept)}${e.period === 'month' ? ' (월간)' : ''}</button>`).join('') + '</div>';
+      return `<div class="arch-dept"><button type="button" class="arch-dept-btn" aria-expanded="false">부서 주보 ${l.length} ▾</button><div class="arch-dept-list" hidden>`
+        + l.map(e => `<button type="button" data-dkey="${esc(e.key)}" data-dept="${esc(e.dept)}">${esc(e.dept)}${e.period === 'month' ? ' (월간)' : ''}</button>`).join('') + '</div></div>';
     };
     const juboRow = (item, i) => `
-      <div class="archive-item" data-file="${esc(item.file)}">
+      <div class="archive-item arch-sun${deptsFor(item).length ? ' has-dept' : ''}" data-file="${esc(item.file)}">
         <div class="archive-item-left">
+          <span class="archive-type sun">주일예배</span>
           <div class="archive-date">${esc(item.date)}${i === 0 ? '<span class="archive-badge">최근</span>' : ''}</div>
-          <div class="archive-sermon">${esc(item.issue)} &nbsp;·&nbsp; ${esc(item.sermon)}</div>
+          <div class="archive-sermon">${esc(juboNo(item.issue))} &nbsp;·&nbsp; ${esc(item.sermon)}</div>
           ${deptHtml(item)}
         </div>
         <div class="archive-arrow">&#8250;</div>
@@ -2105,7 +2141,8 @@ async function loadArchiveList() {
     const spRow = (it, i) => `
       <div class="archive-item arch-sp" data-sp="${i}">
         <div class="archive-item-left">
-          <div class="archive-date">${esc(specialWhenFull(it))}<span class="archive-badge sp">${esc(it.badge || '특별 예배')}</span></div>
+          <span class="archive-type sp">특별예배${it.badge && it.badge.replace(/\s/g, '') !== '특별예배' ? ' · ' + esc(it.badge) : ''}</span>
+          <div class="archive-date">${esc(specialWhenFull(it))}</div>
           <div class="archive-sermon">${esc(it.title)}${it.conductor ? ' &nbsp;·&nbsp; 인도: ' + nb(esc(it.conductor)) : ''}</div>
         </div>
         <div class="archive-arrow">&#8250;</div>
@@ -2115,6 +2152,11 @@ async function loadArchiveList() {
       .concat(specials.map((it, i) => ({ k: it.date, o: 1, h: spRow(it, i) })));
     rows.sort((x, y) => y.k.localeCompare(x.k) || x.o - y.o);
     listEl.innerHTML = rows.map(r => r.h).join('');
+    // 특별예배·부서 주보가 있는 교회에만 해당 단추를 보여 줌
+    const bar = document.getElementById('arch-filter');
+    bar.querySelector('[data-f="sp"]').hidden = !specials.length;
+    bar.querySelector('[data-f="dept"]').hidden = !list.some(x => deptsFor(x).length);
+    bar.hidden = !specials.length && !list.some(x => deptsFor(x).length);
     listEl.querySelectorAll('.archive-item').forEach(n => n.addEventListener('click', ev => {
       if (n.dataset.sp !== undefined) { openPastSpecial(Number(n.dataset.sp)); return; }
       if (ev.target.closest('.arch-dept-list')) {
